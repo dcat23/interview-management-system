@@ -5,7 +5,7 @@ resource "google_cloud_run_v2_service" "api" {
   name                = var.service_name
   location            = var.region
   ingress             = "INGRESS_TRAFFIC_ALL"
-  deletion_protection = var.environment == "prod"
+  deletion_protection = false # decommissioning — moved to Render (render.yaml)
 
   template {
     service_account                  = google_service_account.api.email

@@ -1,11 +1,14 @@
 name: API deploy
 
+# DISABLED: the api is being trialled on Render (render.yaml, tests in api-ci.yml) and the
+# GCP stack in infra/terraform is torn down. Kept for a possible return to Cloud Run —
+# restore the push trigger below (and re-apply infra/terraform) to re-enable.
 on:
-  push:
-    branches: [main]
-    paths:
-      - backend/api/**
-      - .github/workflows/api-deploy.yml
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     - backend/api/**
+  #     - .github/workflows/api-deploy.yml
   workflow_dispatch:
 
 # One deploy at a time; a newer push waits rather than cancelling a rollout mid-way.

@@ -1,0 +1,72 @@
+# Render Blueprint for the Spring Boot api (replaces infra/terraform Cloud Run).
+# Postgres (Neon), Redis (Upstash) and Kafka (Aiven) stay external — only the api runs here.
+#
+# sync: false values are prompted for when the Blueprint is first applied in the Render
+# dashboard and never stored in this file. The Aiven client certs go in as Secret Files
+# (dashboard → Environment → Secret Files): service.cert, service.key, ca.pem. Render
+# mounts them all under /etc/secrets/, which application-aiven.yaml reads via KAFKA_SSL_DIR.
+services:
+  - type: web
+    name: ims-api
+    runtime: docker
+    # virginia sits next to the AWS us-east-1 Neon/Upstash/Aiven endpoints.
+    region: virginia
+    # Standard = 2 GB. Starter (512 MB) is too small for Spring Boot + Kafka clients.
+    plan: standard
+    numInstances: 1 # SessionAutoTransitionJob has no distributed lock — keep at 1.
+    dockerfilePath: ./backend/api/Dockerfile
+    dockerContext: ./backend/api
+    # Only deploy after the "API CI" GitHub workflow's checks pass on main.
+    autoDeployTrigger: checksPass
+    branch: main
+    buildFilter:
+      paths:
+        - backend/api/**
+    # Flyway runs on boot; Render keeps the old instance serving until this passes.
+    healthCheckPath: /actuator/health/readiness
+    envVars:
+      # Spring listens on 8080; tell Render to route there instead of its default 10000.
+      - key: PORT
+        value: "8080"
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod,aiven
+      - key: JAVA_TOOL_OPTIONS
+        value: -XX:MaxRAMPercentage=75.0
+      # application-prod.yaml pushes OTLP to a localhost collector that doesn't exist here.
+      - key: MANAGEMENT_OTLP_TRACING_EXPORT_ENABLED
+        value: "false"
+      - key: MANAGEMENT_OTLP_METRICS_EXPORT_ENABLED
+        value: "false"
+      - key: KAFKA_SSL_DIR
+        value: /etc/secrets
+
+      # --- Postgres (Neon) ---
+      - key: DATABASE_HOST
+        sync: false
+      - key: DATABASE_PORT
+        value: "5432"
+      - key: DATABASE_NAME
+        value: ims
+      - key: DATABASE_USER
+        sync: false
+      - key: DATABASE_PASSWORD
+        sync: false
+
+      # --- Redis (Upstash) ---
+      - key: REDIS_HOST
+        sync: false
+      - key: REDIS_PORT
+        value: "6379"
+      - key: REDIS_SSL_ENABLED
+        value: "true"
+      - key: REDIS_PASSWORD
+        sync: false
+
+      # --- Kafka (Aiven) ---
+      - key: BOOTSTRAP_SERVERS
+        sync: false
+      - key: KAFKA_REPLICAS
+        value: "2"
+
+      - key: JWT_SECRET
+        sync: false
