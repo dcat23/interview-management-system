@@ -1,8 +1,6 @@
 import type { DefaultSession, DefaultUser, Session, User } from 'next-auth';
 import type { DefaultJWT, JWT } from 'next-auth/jwt';
-
-// Replace with a union of your application's role names, e.g. 'admin' | 'user'
-type Role = string;
+import type { Role } from '@feature/base/server';
 
 /** Set on the session when the backend refused to refresh the tokens: sign in again */
 export type AuthError = 'RefreshTokenError';

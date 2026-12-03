@@ -1,7 +1,5 @@
 import NextAuth, { NextAuthResult } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
-import GitHub from 'next-auth/providers/github';
-import Google from 'next-auth/providers/google';
 import { authConfig } from './auth.config';
 import { credentialsSchema, login } from './backend';
 import { runAuthFlow, toTokenFields } from './tokens';
@@ -9,12 +7,8 @@ import { runAuthFlow, toTokenFields } from './tokens';
 const nextAuth: NextAuthResult = NextAuth({
   ...authConfig,
   providers: [
-    // Zero-config OAuth providers: read AUTH_<PROVIDER>_ID / AUTH_<PROVIDER>_SECRET
-    // from the environment. Their sign-ins are exchanged with your backend by
-    // exchangeOAuth() (backend.ts) and refused until it's implemented. Remove
-    // any providers you don't need.
-    GitHub,
-    Google,
+    // Credentials only: the backend has no OAuth exchange endpoint yet. To add
+    // GitHub/Google, implement exchangeOAuth() in backend.ts first.
     CredentialsProvider({
       name: 'Credentials',
       credentials: {

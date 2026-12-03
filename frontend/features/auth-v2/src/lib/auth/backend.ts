@@ -1,4 +1,7 @@
+import type { Role } from '@feature/base/server';
+import { ApiError } from '@next-feature/client';
 import { z } from 'zod';
+import api from '../config/client';
 
 /**
  * Calls to your backend's auth endpoints. Replace the stubs below: until
@@ -9,10 +12,9 @@ import { z } from 'zod';
  * nothing it returns reaches the browser except what the session callback
  * exposes.
  *
- * The examples use an ApiClient from this feature's lib/config/client.ts,
- * whose base URL is AUTH_V2_API_URL:
- *
- *   npx nx g next-feature:client-config -p auth-v2
+ * These calls use this feature's unauthenticated client (lib/config/client.ts,
+ * base URL BACKEND_API_URL, shared with @feature/backend-v2's authorized
+ * client).
  *
  * Don't call getAccessToken() from here, directly or through a client's
  * onAuthenticated: these calls obtain the tokens, so the session cookie
@@ -41,7 +43,7 @@ export interface BackendTokens {
 export interface BackendSession extends BackendTokens {
   user: {
     id: string;
-    role: string;
+    role: Role;
     name?: string | null;
     email?: string | null;
   };
@@ -68,35 +70,71 @@ export interface LoginContext {
   ip?: string;
 }
 
+/** POST /auth/login and /auth/refresh: `expiration` is the access token's expiry, epoch ms */
+interface LoginResponse {
+  accessToken: string;
+  refreshToken: string;
+  role: Role;
+  expiration: number;
+}
+
+type RefreshResponse = Omit<LoginResponse, 'role'>;
+
+/** GET /auth/me */
+interface MeResponse {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  active: boolean;
+  createdAt: string;
+}
+
+/** The backend sends an absolute expiry; NextAuth's token fields want a lifetime */
+function toBackendTokens(response: RefreshResponse): BackendTokens {
+  return {
+    accessToken: response.accessToken,
+    refreshToken: response.refreshToken,
+    expiresIn: Math.max(0, Math.floor((response.expiration - Date.now()) / 1000)),
+  };
+}
+
 /**
- * Exchange credentials for a backend session. Return null for invalid
- * credentials (wrong password, unknown email, ...); throw only for
+ * Exchange credentials for a backend session. Returns null for invalid
+ * credentials (401, or 400 for a payload the backend rejects); throws for
  * unexpected failures.
  *
- * @example
- * import { ApiError } from '@next-feature/client';
- * import api from '../config/client';
- *
- * try {
- *   const session = await api.post<BackendSession>('/auth/login', credentials, {
- *     headers: context.ip ? { 'X-Forwarded-For': context.ip } : undefined,
- *   });
- *   // Calls to other services during sign-in use the token just received:
- *   // const profile = await users.get<Profile>('/me', {
- *   //   headers: { Authorization: `Bearer ${session.accessToken}` },
- *   // });
- *   return session;
- * } catch (error) {
- *   if (ApiError.of(error).isUnauthorized) return null;
- *   throw error;
- * }
+ * /auth/login returns only the tokens and role, so the profile (id, name)
+ * comes from /auth/me, called with the token just received.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- stub: replace with your backend call
 export async function login(
   credentials: BackendCredentials,
   context: LoginContext,
 ): Promise<BackendSession | null> {
-  return null;
+  let session: LoginResponse;
+  try {
+    session = await api.post<LoginResponse>('/auth/login', credentials, {
+      headers: context.ip ? { 'X-Forwarded-For': context.ip } : undefined,
+    });
+  } catch (error) {
+    const apiError = ApiError.of(error);
+    if (apiError.isUnauthorized || apiError.status === 400) return null;
+    throw error;
+  }
+
+  const me = await api.get<MeResponse>('/auth/me', {
+    headers: { Authorization: `Bearer ${session.accessToken}` },
+  });
+
+  return {
+    ...toBackendTokens(session),
+    user: {
+      id: me.id,
+      role: session.role,
+      name: me.name,
+      email: me.email,
+    },
+  };
 }
 
 /**
@@ -132,16 +170,13 @@ export async function exchangeOAuth(
 }
 
 /**
- * Exchange a refresh token for new tokens. Throw when the backend refuses
- * it: the user is then signed out (session `error: 'RefreshTokenError'`).
- * ApiClient already throws an ApiError for any error response.
- *
- * @example
- * import api from '../config/client';
- *
- * return api.post<BackendTokens>('/auth/refresh', { refreshToken });
+ * Exchange a refresh token for new tokens. The backend rotates refresh
+ * tokens and rejects a used one with 401; ApiClient throws an ApiError for
+ * it, which signs the user out (session `error: 'RefreshTokenError'`).
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- stub: replace with your backend call
 export async function refresh(refreshToken: string): Promise<BackendTokens> {
-  throw new Error('Token refresh is not implemented: see lib/auth/backend.ts');
+  const response = await api.post<RefreshResponse>('/auth/refresh', {
+    refreshToken,
+  });
+  return toBackendTokens(response);
 }
