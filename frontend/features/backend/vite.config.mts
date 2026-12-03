@@ -46,7 +46,7 @@ export default defineConfig(() => ({
     },
     rollupOptions: {
       // External packages that should not be bundled into your library.
-      external: ['react', 'react-dom', 'react/jsx-runtime', /^@feature\/auth-v2(\/.*)?$/],
+      external: ['react', 'react-dom', 'react/jsx-runtime', /^@feature\/auth(\/.*)?$/],
     },
   },
 }));

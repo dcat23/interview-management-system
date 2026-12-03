@@ -1,45 +1,42 @@
-import { logger } from '@next-feature/logging/server';
 import type { NextAuthConfig } from 'next-auth';
-import { authorized, jwt, redirect, session } from './callbacks';
-import { ApiAuthError } from './error';
+import { logout } from './backend';
+import { authorized, jwt, redirect, session, signIn } from './callbacks';
 
-const log = logger.child({ module: 'auth-config' });
-const VERCEL_DEPLOYMENT = !!process.env.VERCEL_URL;
-
-// Edge-safe config (no providers) — usable in middleware for route protection.
+// Shared NextAuth options; providers are added in ./index.ts. Server code only:
+// the callbacks reach backend.ts.
+// Cookies keep the Auth.js defaults (__Host-/__Secure- prefixes, `secure` over
+// https). Outside Vercel, set AUTH_URL and AUTH_TRUST_HOST=true.
 export const authConfig: NextAuthConfig = {
   pages: {
-    signIn: `/login`,
-    verifyRequest: `/login`,
+    signIn: '/login',
     error: '/login', // Error code passed in query string as ?error=
-    newUser: '/onboarding',
   },
   callbacks: {
     authorized,
+    signIn,
     jwt,
     session,
     redirect,
   },
-  session: { strategy: 'jwt' },
-  cookies: {
-    csrfToken: {
-      name: 'authjs.csrf-token',
-      options: {
-        httpOnly: true,
-        sameSite: 'lax',
-        path: '/',
-        secure: VERCEL_DEPLOYMENT,
-      },
+  events: {
+    // Revoke the backend's access and refresh tokens
+    async signOut(message) {
+      const token = 'token' in message ? message.token : null;
+      if (!token?.accessToken) return;
+      try {
+        await logout({
+          accessToken: token.accessToken,
+          refreshToken: token.refreshToken,
+        });
+      } catch (error) {
+        console.error('[auth] Backend logout failed', error);
+      }
     },
   },
-  logger: {
-    error(error) {
-      if (error instanceof ApiAuthError) {
-        log.error(error.body, error.name);
-        return;
-      }
-      log.error(`${error.name}: ${error.message}`);
-    },
+  session: {
+    strategy: 'jwt',
+    // Keep this at most your backend's refresh token lifetime
+    maxAge: 30 * 24 * 60 * 60,
   },
   providers: [],
 };

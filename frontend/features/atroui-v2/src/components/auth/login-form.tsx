@@ -4,7 +4,7 @@ import { useActionState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import type { ApiResponse } from '@next-feature/client';
-import { loginFormAction, type LoginRequest } from '@feature/auth-v2';
+import { loginFormAction, type LoginRequest } from '@feature/auth';
 import { cn } from '../../lib/ui/utils';
 import {
   Card,

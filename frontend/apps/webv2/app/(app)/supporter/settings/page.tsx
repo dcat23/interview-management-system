@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { auth } from '@feature/auth-v2/server';
+import { auth } from '@feature/auth/server';
 import { getMe } from '@feature/backend-v2/server';
 import { getApiKeys } from '@feature/backend/server';
 import {

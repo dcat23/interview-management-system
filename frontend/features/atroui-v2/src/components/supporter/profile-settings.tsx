@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, Loader2, LogIn, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { signOutAction } from '@feature/auth-v2';
+import { signOutAction } from '@feature/auth';
 import { useUpdateMe, type Me } from '@feature/backend-v2';
 import { capitalize } from '@feature/base/server';
 import {

@@ -1,2 +1,2 @@
-import { handlers } from '@feature/auth-v2/server';
+import { handlers } from '@feature/auth/server';
 export const { GET, POST } = handlers;

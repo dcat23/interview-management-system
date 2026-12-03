@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { auth } from '@feature/auth-v2/server';
+import { auth } from '@feature/auth/server';
 import { TodaysSessions } from '@feature/atroui-v2';
 
 export default async function SupporterPage() {

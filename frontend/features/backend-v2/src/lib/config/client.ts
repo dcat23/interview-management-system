@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { getAccessToken } from '@feature/auth-v2/server';
+import { getAccessToken } from '@feature/auth/server';
 import { ApiClient } from '@next-feature/client/server';
 import { BACKEND_API_URL } from './env';
 
@@ -9,7 +9,7 @@ import { BACKEND_API_URL } from './env';
  *   nx g next-feature:client-config <name> -p backend-v2
  * The first client is also the default export, which actions import.
  *
- * Calls that obtain the tokens (login, refresh) use auth-v2's own
+ * Calls that obtain the tokens (login, refresh) use @feature/auth's own
  * unauthenticated client instead: getAccessToken() throws inside them.
  */
 

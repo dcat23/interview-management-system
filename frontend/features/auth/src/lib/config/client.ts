@@ -1,38 +1,22 @@
-import { type ApiResponse, ApiError } from '@next-feature/client';
+import 'server-only';
+
 import { ApiClient } from '@next-feature/client/server';
 import { BACKEND_API_URL } from './env';
-import { logger } from '@next-feature/logging/server';
 
-const log = logger.child({ module: 'auth-client' });
-
-const skipRefreshPaths: RegExp[] = [
-  /^\/auth\/(login|refresh)/
-]
 /**
- * Centralized API client configuration
- *
- * This file provides a single point to configure:
- * - Base API URL
- * - Request/response interceptors
- * - Default headers
- * - Authentication handling
+ * API clients for this project, one named export per client. Add another with
+ *   nx g next-feature:client-config <name> -p auth
+ * The first client is also the default export, which actions import.
  */
-const apiClient = new ApiClient({
+
+/**
+ * [api]
+ * next-feature@0.2.4
+ * December 3rd 2026, 2:03:57 pm
+ */
+export const api = new ApiClient({
   baseURL: BACKEND_API_URL,
-  skipRefreshPaths,
-  maxRetries: 0,
-  onAuthenticated: async (config) => {
-    log.info(`${config.method?.toUpperCase()} ${config.url} ${JSON.stringify(config.data) ?? ""}`)
-  },
+  userAgent: 'auth',
 });
 
-const { name, version } = require('../../../package.json');
-
-apiClient.axios.defaults.headers.common['User-Agent'] = `${name}:${version}`;
-apiClient.axios.defaults.headers.common['Content-Type'] = 'application/json';
-
-// Re-export commonly used utilities
-export { ApiError, type ApiResponse };
-
-// Export configured API client for use in server actions
-export default apiClient;
+export default api;

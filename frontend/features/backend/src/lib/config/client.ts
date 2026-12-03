@@ -20,7 +20,7 @@ const apiClient = new ApiClient({
     log.info(config.data, `${config.method?.toUpperCase()} ${config.url}`);
 
     try {
-      const { getAccessToken } = await import('@feature/auth-v2/server');
+      const { getAccessToken } = await import('@feature/auth/server');
       const token = await getAccessToken();
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;

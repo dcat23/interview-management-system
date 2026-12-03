@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { auth } from '@feature/auth-v2/server';
+import { auth } from '@feature/auth/server';
 import { getClients } from '@feature/backend/server';
 import { QuestionsBrowser } from '@feature/atroui-v2';
 

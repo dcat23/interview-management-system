@@ -17,8 +17,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/common/dropdown-menu';
-import { signOutAction } from '@feature/auth-v2';
-import { ROLE_HOME, type Role } from '@feature/auth-v2';
+import { signOutAction } from '@feature/auth';
+import { ROLE_HOME, type Role } from '@feature/auth';
 import { ROLE_NAV, getCurrentPage } from '@feature/base/server';
 import { CommandMenu02 } from '../command-menu-02';
 import { PROJECT_NAME } from '../../lib/constants/metadata';

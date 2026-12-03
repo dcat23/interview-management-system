@@ -29,8 +29,8 @@ import {
 } from './ui/common/dialog';
 import { Kbd, KbdGroup } from './ui/common/kbd';
 import { ScheduleImportDrawer } from './schedule-import-drawer';
-import { signOutAction } from '@feature/auth-v2';
-import type { Role } from '@feature/auth-v2';
+import { signOutAction } from '@feature/auth';
+import type { Role } from '@feature/auth';
 import { ROLE_NAV } from '@feature/base/server';
 
 /**

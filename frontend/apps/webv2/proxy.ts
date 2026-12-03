@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { ROLE_HOME, type Role } from '@feature/auth-v2';
-import { auth } from '@feature/auth-v2/server';
+import { ROLE_HOME, type Role } from '@feature/auth';
+import { auth } from '@feature/auth/server';
 
 // Reads the session and runs the jwt callback, so an expired access token is
 // refreshed (and the cookie saved) before the request reaches server
