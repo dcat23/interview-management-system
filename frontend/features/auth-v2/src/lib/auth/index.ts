@@ -1,7 +1,8 @@
 import NextAuth, { NextAuthResult } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import { authConfig } from './auth.config';
-import { credentialsSchema, login } from './backend';
+import { login } from './backend';
+import { loginSchema } from '../types/auth';
 import { runAuthFlow, toTokenFields } from './tokens';
 
 const nextAuth: NextAuthResult = NextAuth({
@@ -19,7 +20,7 @@ const nextAuth: NextAuthResult = NextAuth({
       // the email exists). For a specific, non-sensitive reason, throw a
       // subclass of CredentialsSignin with a `code` (shown in the URL).
       async authorize(credentials, request) {
-        const parsed = credentialsSchema.safeParse(credentials);
+        const parsed = loginSchema.safeParse(credentials);
         if (!parsed.success) return null;
 
         const ip = request.headers

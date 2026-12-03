@@ -26,9 +26,8 @@ export interface ImportSummaryResponse {
 }
 
 export const importCsv = withApi(async (file: File) => {
-  const { auth } = await import('@feature/auth/server');
-  const session = await auth();
-  const token = session?.user?.jwtToken;
+  const { getAccessToken } = await import('@feature/auth-v2/server');
+  const token = await getAccessToken();
 
   const formData = new FormData();
   formData.append('file', file);

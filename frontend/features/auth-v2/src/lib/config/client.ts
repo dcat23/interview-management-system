@@ -17,12 +17,6 @@ import { BACKEND_API_URL } from './env';
 export const api = new ApiClient({
   baseURL: BACKEND_API_URL,
   userAgent: 'auth-v2',
-  // Attach the signed-in user's token, e.g. with the auth feature's
-  // getAccessToken() (import it from the auth feature's /server entry):
-  // onAuthenticated: async (config) => {
-  //   const token = await getAccessToken();
-  //   if (token) config.headers.Authorization = `Bearer ${token}`;
-  // },
 });
 
 export default api;

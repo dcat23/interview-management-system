@@ -1,7 +1,7 @@
 import type { Role } from '@feature/base/server';
 import { ApiError } from '@next-feature/client';
-import { z } from 'zod';
 import api from '../config/client';
+import type { LoginRequest } from '../types/auth';
 
 /**
  * Calls to your backend's auth endpoints. Replace the stubs below: until
@@ -24,13 +24,8 @@ import api from '../config/client';
  * token. Use the tokens these calls receive instead (see login()).
  */
 
-/** What the sign-in form posts; validated by authorize() before login() */
-export const credentialsSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(1),
-});
-
-export type BackendCredentials = z.infer<typeof credentialsSchema>;
+/** What the sign-in form posts (loginSchema); validated by authorize() before login() */
+export type BackendCredentials = LoginRequest;
 
 export interface BackendTokens {
   accessToken: string;
@@ -95,7 +90,10 @@ function toBackendTokens(response: RefreshResponse): BackendTokens {
   return {
     accessToken: response.accessToken,
     refreshToken: response.refreshToken,
-    expiresIn: Math.max(0, Math.floor((response.expiration - Date.now()) / 1000)),
+    expiresIn: Math.max(
+      0,
+      Math.floor((response.expiration - Date.now()) / 1000),
+    ),
   };
 }
 
@@ -179,4 +177,20 @@ export async function refresh(refreshToken: string): Promise<BackendTokens> {
     refreshToken,
   });
   return toBackendTokens(response);
+}
+
+/**
+ * Revoke the backend tokens on sign-out (the signOut event in
+ * auth.config.ts). Best effort: the session cookie is cleared either way.
+ */
+export async function logout(tokens: {
+  accessToken: string;
+  refreshToken?: string;
+}): Promise<void> {
+  await api.post('/auth/logout', undefined, {
+    headers: { Authorization: `Bearer ${tokens.accessToken}` },
+    params: tokens.refreshToken
+      ? { refreshToken: tokens.refreshToken }
+      : undefined,
+  });
 }

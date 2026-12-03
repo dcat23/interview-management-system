@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { auth } from '@feature/auth/server';
+import { auth } from '@feature/auth-v2/server';
 import { ClientsTable } from '@feature/atroui-v2';
 
 async function AppSupporterClientsPage() {
@@ -14,7 +14,8 @@ async function AppSupporterClientsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Clients</h1>
         <p className="mt-1 text-muted-foreground">
-          Companies candidates are interviewing with. Jump to their processes or sessions.
+          Companies candidates are interviewing with. Jump to their processes or
+          sessions.
         </p>
       </div>
 

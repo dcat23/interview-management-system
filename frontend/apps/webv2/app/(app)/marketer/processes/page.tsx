@@ -1,9 +1,6 @@
 import { redirect } from 'next/navigation';
-import { auth } from '@feature/auth/server';
-import {
-  NewProcessButton,
-  ProcessesTable,
-} from '@feature/atroui-v2';
+import { auth } from '@feature/auth-v2/server';
+import { NewProcessButton, ProcessesTable } from '@feature/atroui-v2';
 
 async function AppMarketerProcessesPage() {
   const session = await auth();

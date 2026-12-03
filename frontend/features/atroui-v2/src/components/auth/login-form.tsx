@@ -4,7 +4,7 @@ import { useActionState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import type { ApiResponse } from '@next-feature/client';
-import { loginFormAction, type LoginRequest } from '@feature/auth/lib/actions/auth';
+import { loginFormAction, type LoginRequest } from '@feature/auth-v2';
 import { cn } from '../../lib/ui/utils';
 import {
   Card,
@@ -60,7 +60,9 @@ export function LoginForm({
       <Card>
         <CardHeader className="text-center">
           <CardTitle className="text-xl">Welcome back</CardTitle>
-          <CardDescription>Sign in to your {PROJECT_NAME} account</CardDescription>
+          <CardDescription>
+            Sign in to your {PROJECT_NAME} account
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form action={formAction} className="flex flex-col gap-5">
@@ -77,7 +79,9 @@ export function LoginForm({
                 required
               />
               {fieldError('email') && (
-                <p className="text-sm text-destructive">{fieldError('email')}</p>
+                <p className="text-sm text-destructive">
+                  {fieldError('email')}
+                </p>
               )}
             </div>
 
@@ -102,7 +106,9 @@ export function LoginForm({
                 required
               />
               {fieldError('password') && (
-                <p className="text-sm text-destructive">{fieldError('password')}</p>
+                <p className="text-sm text-destructive">
+                  {fieldError('password')}
+                </p>
               )}
             </div>
 

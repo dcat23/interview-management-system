@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { auth } from '@feature/auth/server';
+import { auth } from '@feature/auth-v2/server';
 import { getClients } from '@feature/backend/server';
 import { QuestionsBrowser } from '@feature/atroui-v2';
 
@@ -15,7 +15,11 @@ async function AppSupporterQuestionsPage(props: Props) {
   }
 
   const { query, clientId, topic } = await props.searchParams;
-  const clientsResponse = await getClients({ limit: 100, isActive: true, sort: 'name,asc' });
+  const clientsResponse = await getClients({
+    limit: 100,
+    isActive: true,
+    sort: 'name,asc',
+  });
 
   return (
     <QuestionsBrowser

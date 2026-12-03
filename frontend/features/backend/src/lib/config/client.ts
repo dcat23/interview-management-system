@@ -20,14 +20,13 @@ const apiClient = new ApiClient({
     log.info(config.data, `${config.method?.toUpperCase()} ${config.url}`);
 
     try {
-      const { auth } = await import('@feature/auth/server');
-      const session = await auth();
-      const token = session?.user?.jwtToken;
+      const { getAccessToken } = await import('@feature/auth-v2/server');
+      const token = await getAccessToken();
       if (token) {
-        config.headers.Authorization = `Bearer ${token}`
+        config.headers.Authorization = `Bearer ${token}`;
       }
     } catch (error) {
-      log.error(error, "onaAuthenticated")
+      log.error(error, 'onaAuthenticated');
     }
   },
 });

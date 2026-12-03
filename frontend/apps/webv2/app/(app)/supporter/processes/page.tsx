@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { auth } from '@feature/auth/server';
+import { auth } from '@feature/auth-v2/server';
 import { ProcessesTable } from '@feature/atroui-v2';
 
 async function AppSupporterProcessesPage() {

@@ -29,8 +29,8 @@ import {
 } from './ui/common/dialog';
 import { Kbd, KbdGroup } from './ui/common/kbd';
 import { ScheduleImportDrawer } from './schedule-import-drawer';
-import { signOutAction } from '@feature/auth/lib/actions/auth';
-import type { Role } from '@feature/auth/lib/types';
+import { signOutAction } from '@feature/auth-v2';
+import type { Role } from '@feature/auth-v2';
 import { ROLE_NAV } from '@feature/base/server';
 
 /**
@@ -125,7 +125,11 @@ export function CommandMenu02({ role }: Props) {
                     key={item.href}
                     onSelect={() => runAndClose(() => router.push(item.href))}
                   >
-                    <DynamicIcon aria-hidden className="size-4" name={item.icon} />
+                    <DynamicIcon
+                      aria-hidden
+                      className="size-4"
+                      name={item.icon}
+                    />
                     {item.name}
                   </CommandItem>
                 ))}

@@ -17,8 +17,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/common/dropdown-menu';
-import { signOutAction } from '@feature/auth/lib/actions/auth';
-import { ROLE_HOME, type Role } from '@feature/auth/lib/types';
+import { signOutAction } from '@feature/auth-v2';
+import { ROLE_HOME, type Role } from '@feature/auth-v2';
 import { ROLE_NAV, getCurrentPage } from '@feature/base/server';
 import { CommandMenu02 } from '../command-menu-02';
 import { PROJECT_NAME } from '../../lib/constants/metadata';
@@ -65,9 +65,13 @@ export function AppHeader({ email, role }: Props) {
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 md:px-6">
         <Link href={homeHref} className="group flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/30 transition-colors group-hover:border-primary/50">
-            <span className="font-mono text-xs font-semibold text-primary">{PROJECT_NAME}</span>
+            <span className="font-mono text-xs font-semibold text-primary">
+              {PROJECT_NAME}
+            </span>
           </div>
-          <span className="hidden text-lg font-semibold tracking-tight sm:inline-block">{role.toUpperCase()}</span>
+          <span className="hidden text-lg font-semibold tracking-tight sm:inline-block">
+            {role.toUpperCase()}
+          </span>
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex">
@@ -134,9 +138,13 @@ export function AppHeader({ email, role }: Props) {
               onClick={() => setMobileMenuOpen(false)}
             >
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary/20 to-primary/5 border border-primary/30">
-                <span className="font-mono text-xs font-semibold text-primary">{PROJECT_NAME}</span>
+                <span className="font-mono text-xs font-semibold text-primary">
+                  {PROJECT_NAME}
+                </span>
               </div>
-              <span className="text-lg font-semibold tracking-tight">{role} Portal</span>
+              <span className="text-lg font-semibold tracking-tight">
+                {role} Portal
+              </span>
             </Link>
             <Button
               variant="ghost"
@@ -175,7 +183,9 @@ export function AppHeader({ email, role }: Props) {
               </Avatar>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{email}</p>
-                <p className="text-xs text-muted-foreground uppercase tracking-wide">{role}</p>
+                <p className="text-xs text-muted-foreground uppercase tracking-wide">
+                  {role}
+                </p>
               </div>
             </div>
 

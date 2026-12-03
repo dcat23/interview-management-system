@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation';
-import { auth, me } from '@feature/auth/server';
+import { auth } from '@feature/auth-v2/server';
+import { getMe } from '@feature/backend-v2/server';
 import { getApiKeys } from '@feature/backend/server';
 import {
   SettingsPanel,
@@ -18,13 +19,13 @@ function toSection(value: string | undefined): SettingsSection {
 async function AppSupporterSettingsPage(props: Props) {
   const session = await auth();
 
-  if (session?.user?.role !== 'supporter' || !session.user.jwtToken) {
+  if (session?.user?.role !== 'supporter' || session.error) {
     redirect('/login');
   }
 
   const { section } = await props.searchParams;
   const [meResponse, apiKeysResponse] = await Promise.all([
-    me({ jwtToken: session.user.jwtToken }),
+    getMe(),
     getApiKeys(),
   ]);
 

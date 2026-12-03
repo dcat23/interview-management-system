@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { auth } from '@feature/auth/server';
+import { auth } from '@feature/auth-v2/server';
 import { getProcessById } from '@feature/backend/server';
 import { ProcessResume } from '@feature/atroui-v2';
 

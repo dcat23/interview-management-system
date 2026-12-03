@@ -24,6 +24,7 @@
   },
   "peerDependencies": {
     "@feature/auth-v2": "^0.0.1",
+    "@tanstack/react-query": "^5.75.7",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   }

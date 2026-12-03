@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { auth } from '@feature/auth/server';
+import { auth } from '@feature/auth-v2/server';
 import { TodaysSessions } from '@feature/atroui-v2';
 
 export default async function SupporterPage() {
@@ -12,9 +12,12 @@ export default async function SupporterPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Supporter dashboard</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Supporter dashboard
+        </h1>
         <p className="mt-1 text-muted-foreground">
-          Welcome back{session.user.name ? `, ${session.user.name}` : ''}. Here&apos;s what&apos;s on today.
+          Welcome back{session.user.name ? `, ${session.user.name}` : ''}.
+          Here&apos;s what&apos;s on today.
         </p>
       </div>
 

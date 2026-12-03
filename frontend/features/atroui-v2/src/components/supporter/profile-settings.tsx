@@ -6,7 +6,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, Loader2, LogIn, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { signOutAction, updateMe, type MeResponse } from '@feature/auth/lib/actions/auth';
+import { signOutAction } from '@feature/auth-v2';
+import { useUpdateMe, type Me } from '@feature/backend-v2';
 import { capitalize } from '@feature/base/server';
 import {
   fieldInputClass,
@@ -25,11 +26,12 @@ type Status =
   | { kind: 'error'; message: string };
 
 interface Props {
-  me: MeResponse;
+  me: Me;
 }
 
 export function ProfileSettings({ me }: Props) {
   const router = useRouter();
+  const updateMe = useUpdateMe();
   const reduce = useReducedMotion();
   const [saved, setSaved] = useState({ name: me.name, email: me.email });
   const [form, setForm] = useState(saved);
@@ -45,20 +47,23 @@ export function ProfileSettings({ me }: Props) {
     if (!canSave) return;
 
     setStatus({ kind: 'saving' });
-    const result = await updateMe({
-      ...(nameChanged ? { name: form.name.trim() } : {}),
-      ...(emailChanged ? { email: form.email.trim() } : {}),
-    });
-
-    if (!result.success || !result.data) {
+    let updated: Me;
+    try {
+      updated = await updateMe.mutateAsync({
+        ...(nameChanged ? { name: form.name.trim() } : {}),
+        ...(emailChanged ? { email: form.email.trim() } : {}),
+      });
+    } catch (error) {
       setStatus({
         kind: 'error',
-        message: result.message ?? 'Could not update your profile. Try again.',
+        message:
+          (error instanceof Error && error.message) ||
+          'Could not update your profile. Try again.',
       });
       return;
     }
 
-    const next = { name: result.data.name, email: result.data.email };
+    const next = { name: updated.name, email: updated.email };
     setSaved(next);
     setForm(next);
 
@@ -90,7 +95,8 @@ export function ProfileSettings({ me }: Props) {
             Email updated.
           </h2>
           <p className="mt-2 max-w-md text-sm text-muted-foreground">
-            Sign in again with <span className="font-medium text-foreground">{saved.email}</span>{' '}
+            Sign in again with{' '}
+            <span className="font-medium text-foreground">{saved.email}</span>{' '}
             to keep going — your current session still uses the old address.
           </p>
         </div>
@@ -105,7 +111,11 @@ export function ProfileSettings({ me }: Props) {
   }
 
   const buttonKey =
-    status.kind === 'saving' ? 'saving' : status.kind === 'saved' && !dirty ? 'saved' : 'save';
+    status.kind === 'saving'
+      ? 'saving'
+      : status.kind === 'saved' && !dirty
+        ? 'saved'
+        : 'save';
 
   return (
     <section className="flex flex-col gap-8">
@@ -159,8 +169,8 @@ export function ProfileSettings({ me }: Props) {
               exit={reduce ? undefined : { opacity: 0, y: -4 }}
               transition={{ duration: 0.16 }}
             >
-              Changing your email signs you out — you&apos;ll sign in again with the new
-              address.
+              Changing your email signs you out — you&apos;ll sign in again with
+              the new address.
             </motion.p>
           ) : null}
         </AnimatePresence>
@@ -168,15 +178,21 @@ export function ProfileSettings({ me }: Props) {
         <dl className="space-y-3 text-sm">
           <div className="flex justify-between gap-4 border-b border-border pb-2">
             <dt className="text-muted-foreground">Role</dt>
-            <dd className="font-medium text-foreground">{capitalize(me.role)}</dd>
+            <dd className="font-medium text-foreground">
+              {capitalize(me.role)}
+            </dd>
           </div>
           <div className="flex justify-between gap-4 border-b border-border pb-2">
             <dt className="text-muted-foreground">Status</dt>
-            <dd className="font-medium text-foreground">{me.active ? 'Active' : 'Inactive'}</dd>
+            <dd className="font-medium text-foreground">
+              {me.active ? 'Active' : 'Inactive'}
+            </dd>
           </div>
           <div className="flex justify-between gap-4 border-b border-border pb-2">
             <dt className="text-muted-foreground">Member since</dt>
-            <dd className="font-medium text-foreground">{formatDate(me.createdAt)}</dd>
+            <dd className="font-medium text-foreground">
+              {formatDate(me.createdAt)}
+            </dd>
           </div>
         </dl>
 

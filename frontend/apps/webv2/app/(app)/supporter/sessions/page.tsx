@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation';
-import { auth } from '@feature/auth/server';
+import { auth } from '@feature/auth-v2/server';
 import { SessionsTable } from '@feature/atroui-v2';
 
 async function AppSupporterSessionsPage() {
@@ -14,7 +14,8 @@ async function AppSupporterSessionsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Sessions</h1>
         <p className="mt-1 text-muted-foreground">
-          Every interview session, filterable by status, client, round, and date.
+          Every interview session, filterable by status, client, round, and
+          date.
         </p>
       </div>
 

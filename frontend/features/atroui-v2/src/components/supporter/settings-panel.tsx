@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
-import type { MeResponse } from '@feature/auth/lib/actions/auth';
+import type { Me } from '@feature/backend-v2';
 import type { ApiKey, ApiKeyCreated } from '@feature/base/server';
 import { cn } from '../../lib/ui/utils';
 import { ProfileSettings } from './profile-settings';
@@ -16,7 +16,7 @@ import {
 } from './settings-fields';
 
 interface Props {
-  me: MeResponse;
+  me: Me;
   /** Only read when the api-keys section is shown. */
   apiKeys?: ApiKey[];
   initialSection: SettingsSection;

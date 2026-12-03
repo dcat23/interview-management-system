@@ -81,7 +81,10 @@
         "export": false
       },
       "client-config": {
-        "projectName": "auth-v2"
+        "projectName": "backend-v2"
+      },
+      "hook": {
+        "projectName": "backend-v2"
       }
     },
     "@nx/react": {
