@@ -36,6 +36,9 @@
       "@feature/atroui-v2": ["features/atroui-v2/src/index.ts"],
       "@feature/atroui-v2/server": ["features/atroui-v2/src/server.ts"],
       "@feature/atroui-v2/*": ["features/atroui-v2/src/*"],
+      "@feature/auth-v2": ["features/auth-v2/src/index.ts"],
+      "@feature/auth-v2/server": ["features/auth-v2/src/server.ts"],
+      "@feature/auth-v2/*": ["features/auth-v2/src/*"],
       "@app/webv2/*": ["apps/webv2/*"]
     }
   },
