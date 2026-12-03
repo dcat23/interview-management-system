@@ -76,7 +76,7 @@
     },
     "next-feature": {
       "component": {
-        "projectName": "atro-ui",
+        "projectName": "web-v2",
         "inferPath": true
       },
       "feature": {
