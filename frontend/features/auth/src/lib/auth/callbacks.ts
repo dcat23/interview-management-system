@@ -39,7 +39,7 @@ export const jwt: Callbacks['jwt'] = async ({ token, user }) => {
   const response = await refresh({ refreshToken: token.refreshToken });
 
   if (!response.success || !response.data) {
-    log.info(response.error?.body, "Refresh failed");
+    log.info(response.error, "Refresh failed");
     // Refresh token is old, invalid, or already used — flag the token as
     // errored so the session callback and middleware can treat this as
     // unauthenticated and bounce the user to /login instead of silently

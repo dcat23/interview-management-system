@@ -195,14 +195,14 @@ export async function loginFormAction(
 
   if (!parsed.success) {
     const error = ApiError.of(parsed.error);
-    return { success: false, error, message: error.message, data: options };
+    return { success: false, error: error.body, message: error.message, data: options };
   }
 
   try {
     await signIn('credentials', { redirect: false, ...parsed.data });
   } catch (e) {
     const error = ApiError.of(e);
-    return { success: false, error, message: error.message, data: parsed.data };
+    return { success: false, error: error.body, message: error.message, data: parsed.data };
   }
 
   return { success: true, message: 'Signed in successfully', data: parsed.data };

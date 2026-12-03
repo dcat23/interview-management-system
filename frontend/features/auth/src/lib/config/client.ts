@@ -1,4 +1,5 @@
-import { ApiClient, type ApiResponse, ApiError } from '@next-feature/client';
+import { type ApiResponse, ApiError } from '@next-feature/client';
+import { ApiClient } from '@next-feature/client/server';
 import { BACKEND_API_URL } from './env';
 import { logger } from '@next-feature/logging/server';
 

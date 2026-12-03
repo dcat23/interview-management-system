@@ -45,7 +45,7 @@ const nextAuth: NextAuthResult = NextAuth({
         }
 
         if (response.error) {
-          throw new ApiAuthError(response.error.body)
+          throw new ApiAuthError(response.error)
         }
 
         throw new CredentialsSignin(response.message);
