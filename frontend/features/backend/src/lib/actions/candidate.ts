@@ -1,40 +1,30 @@
-'use server';
+import 'server-only';
 
 import { withApi } from '@next-feature/client/server';
-import api from '../config/client';
-import type { Candidate, Page, Pageable } from '@feature/base/server';
 import { toRecord } from '@feature/base/server';
+import api from '../config/client';
+import {
+  type GetCandidateByIdResponse,
+  type GetCandidatesRequest,
+  type GetCandidatesResponse,
+} from '../types/candidate';
 
 /**
  * [get-candidates]
- *
- * ids?: filter to a specific set of candidate ids for batch name resolution
- * (e.g. resolving candidateName across a page of processes/sessions in one call).
+ * next-feature@0.2.4
  */
-export type GetCandidatesRequest = Pageable & {
-  ids?: string[];
-};
-
-export type GetCandidatesResponse = Page<Candidate>;
-
 export const getCandidates = withApi(
   async (options?: GetCandidatesRequest) => {
     const params = new URLSearchParams(toRecord(options));
-    const endpoint = '/candidates?' + params.toString();
-
-    return api.get<GetCandidatesResponse>(endpoint);
+    return api.get<GetCandidatesResponse>('/candidates?' + params.toString());
   },
-  {
-    fallbackData: { data: [], total: 0, page: 0, limit: 0 },
-  },
+  { fallbackData: { data: [], total: 0, page: 0, limit: 0 } },
 );
 
 /**
  * [get-candidate-by-id]
+ * next-feature@0.2.4
  */
-export type GetCandidateByIdResponse = Candidate;
-
 export const getCandidateById = withApi(async (id: string) => {
-  const endpoint = `/candidates/${id}`;
-  return api.get<GetCandidateByIdResponse>(endpoint);
+  return api.get<GetCandidateByIdResponse>(`/candidates/${id}`);
 }, {});

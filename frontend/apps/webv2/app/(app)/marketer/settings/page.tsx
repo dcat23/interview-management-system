@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@feature/auth/server';
-import { getMe } from '@feature/backend-v2/server';
+import { getMe } from '@feature/backend/server';
 import { SettingsPanel, MARKETER_SETTINGS_SECTIONS } from '@feature/atroui-v2';
 
 async function AppMarketerSettingsPage() {

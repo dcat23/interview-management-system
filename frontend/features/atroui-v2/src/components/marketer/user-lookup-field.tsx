@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2Icon, XIcon } from 'lucide-react';
-import { lookupUsersAction } from '@feature/backend-v2';
+import { lookupUsersAction } from '@feature/backend';
 import type { UserLookup, UserRole } from '@feature/base/server';
 import { fieldInputClass, fieldLabelClass } from '../supporter/settings-fields';
 import { useDebouncedValue } from '@feature/base';

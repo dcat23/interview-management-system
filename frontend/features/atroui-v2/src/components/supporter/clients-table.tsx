@@ -4,7 +4,7 @@ import moment from 'moment';
 import { useRouter } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 
-import { useClientsPage } from '@feature/backend-v2/hooks/client/use-clients-page';
+import { useClientsPage } from '@feature/backend/hooks/client/use-clients-page';
 import type { Client } from '@feature/base/server';
 import { DataTable, DataTableColumn } from '@feature/ui/components/ui/common/data-table';
 import {

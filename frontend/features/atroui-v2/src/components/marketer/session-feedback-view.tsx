@@ -3,7 +3,7 @@
 import moment from 'moment';
 import { useQuery } from '@tanstack/react-query';
 import { CheckIcon, LockIcon } from 'lucide-react';
-import { getFeedbackAction } from '@feature/backend-v2';
+import { getFeedbackAction } from '@feature/backend';
 import type { InterviewSession } from '@feature/base/server';
 import { Badge } from '../ui/common/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/common/card';

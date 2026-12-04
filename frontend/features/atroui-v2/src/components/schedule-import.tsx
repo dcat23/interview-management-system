@@ -9,7 +9,7 @@ import { Card } from './ui/common/card';
 import { Progress } from './ui/common/progress';
 import { Separator } from './ui/common/separator';
 import { logger } from '@next-feature/logging';
-import { importCsvAction, ImportSummaryResponse } from '@feature/backend-v2';
+import { importCsvAction, ImportSummaryResponse } from '@feature/backend';
 
 const log = logger.child({ module: 'schedule-import' });
 

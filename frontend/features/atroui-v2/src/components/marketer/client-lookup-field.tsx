@@ -3,7 +3,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, PlusIcon, XIcon } from 'lucide-react';
-import { createClientAction, getClientsAction } from '@feature/backend-v2';
+import { createClientAction, getClientsAction } from '@feature/backend';
 import type { Client } from '@feature/base/server';
 import { cn } from '../../lib/ui/utils';
 import { fieldInputClass, fieldLabelClass } from '../supporter/settings-fields';

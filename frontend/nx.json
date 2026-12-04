@@ -81,10 +81,10 @@
         "export": false
       },
       "client-config": {
-        "projectName": "backend-v2"
+        "projectName": "backend"
       },
       "hook": {
-        "projectName": "backend-v2"
+        "projectName": "backend"
       }
     },
     "@nx/react": {

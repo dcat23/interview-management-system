@@ -6,8 +6,8 @@ import moment from 'moment';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CalendarPlusIcon, FileTextIcon, UserMinusIcon } from 'lucide-react';
-import { updateProcessAction } from '@feature/backend-v2';
-import { useProcesses } from '@feature/backend-v2/hooks/process/use-processes';
+import { updateProcessAction } from '@feature/backend';
+import { useProcesses } from '@feature/backend/hooks/process/use-processes';
 import type { InterviewProcess } from '@feature/base/server';
 import {
   ActionTable,

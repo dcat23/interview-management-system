@@ -4,8 +4,8 @@ import moment from 'moment';
 import { useRouter } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 
-import { useProcesses } from '@feature/backend-v2/hooks/process/use-processes';
-import { useClients } from '@feature/backend-v2/hooks/client/use-clients';
+import { useProcesses } from '@feature/backend/hooks/process/use-processes';
+import { useClients } from '@feature/backend/hooks/client/use-clients';
 import type { InterviewProcess, ProcessStatus } from '@feature/base/server';
 import { DataTable, DataTableColumn } from '@feature/ui/components/ui/common/data-table';
 import { AnimatedCalendar } from '@feature/ui/components/ui/common/calender';

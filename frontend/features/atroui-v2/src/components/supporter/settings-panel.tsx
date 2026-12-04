@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
-import type { Me } from '@feature/backend-v2';
+import type { Me } from '@feature/backend';
 import type { ApiKey, ApiKeyCreated } from '@feature/base/server';
 import { cn } from '../../lib/ui/utils';
 import { ProfileSettings } from './profile-settings';

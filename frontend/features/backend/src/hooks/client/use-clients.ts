@@ -1,20 +1,20 @@
-"use client"
+'use client';
 
-import { useQuery } from "@tanstack/react-query"
-import { getClients } from "@feature/backend/server"
+import { useQuery } from '@tanstack/react-query';
+import { getClientsAction } from '../../lib/actions/client.action';
 
 export function useClients() {
   return useQuery({
-    queryKey: ["clients", "filter-options"],
+    queryKey: ['clients', 'filter-options'],
     queryFn: async () => {
-      const { data } = await getClients({
+      const { data } = await getClientsAction({
         page: 0,
         limit: 100,
         isActive: true,
         sort: 'name,asc',
       });
-      return data
+      return data;
     },
     staleTime: 5 * 60 * 1000,
-  })
+  });
 }

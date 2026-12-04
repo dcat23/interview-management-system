@@ -12,8 +12,8 @@ import {
   getSessionQuestionsAction,
   linkQuestionAction,
   unlinkQuestionAction,
-} from '@feature/backend-v2';
-import { useClients } from '@feature/backend-v2/hooks/client/use-clients';
+} from '@feature/backend';
+import { useClients } from '@feature/backend/hooks/client/use-clients';
 import {
   Dialog,
   DialogContent,

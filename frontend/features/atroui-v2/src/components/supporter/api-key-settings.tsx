@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, Copy, Download, KeyRound, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { createApiKeyAction, revokeApiKeyAction } from '@feature/backend-v2';
+import { createApiKeyAction, revokeApiKeyAction } from '@feature/backend';
 import type { ApiKey, ApiKeyCreated } from '@feature/base/server';
 import { cn } from '../../lib/ui/utils';
 import {

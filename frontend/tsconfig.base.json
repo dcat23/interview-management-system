@@ -21,9 +21,6 @@
       "@feature/base": ["features/base/src/index.ts"],
       "@feature/base/server": ["features/base/src/server.ts"],
       "@feature/base/*": ["features/base/src/*"],
-      "@feature/backend": ["features/backend/src/index.ts"],
-      "@feature/backend/server": ["features/backend/src/server.ts"],
-      "@feature/backend/*": ["features/backend/src/*"],
       "@feature/base-ui": ["features/shadcn/base-ui/src/index.ts"],
       "@feature/base-ui/server": ["features/shadcn/base-ui/src/server.ts"],
       "@feature/base-ui/*": ["features/shadcn/base-ui/src/*"],
@@ -31,12 +28,12 @@
       "@feature/atroui-v2/server": ["features/atroui-v2/src/server.ts"],
       "@feature/atroui-v2/*": ["features/atroui-v2/src/*"],
       "@app/webv2/*": ["apps/webv2/*"],
-      "@feature/backend-v2": ["features/backend-v2/src/index.ts"],
-      "@feature/backend-v2/server": ["features/backend-v2/src/server.ts"],
-      "@feature/backend-v2/*": ["features/backend-v2/src/*"],
       "@feature/auth": ["features/auth/src/index.ts"],
       "@feature/auth/server": ["features/auth/src/server.ts"],
-      "@feature/auth/*": ["features/auth/src/*"]
+      "@feature/auth/*": ["features/auth/src/*"],
+      "@feature/backend": ["features/backend/src/index.ts"],
+      "@feature/backend/server": ["features/backend/src/server.ts"],
+      "@feature/backend/*": ["features/backend/src/*"]
     }
   },
   "exclude": ["node_modules", "tmp"]

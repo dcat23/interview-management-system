@@ -13,7 +13,7 @@ import type { LoginRequest } from '../types/auth';
  * exposes.
  *
  * These calls use this feature's unauthenticated client (lib/config/client.ts,
- * base URL BACKEND_API_URL, shared with @feature/backend-v2's authorized
+ * base URL BACKEND_API_URL, shared with @feature/backend's authorized
  * client).
  *
  * Don't call getAccessToken() from here, directly or through a client's

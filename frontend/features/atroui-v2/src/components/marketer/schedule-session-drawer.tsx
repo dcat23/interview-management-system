@@ -4,8 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import moment from 'moment';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, XIcon } from 'lucide-react';
-import { createSessionAction, lookupSessionModesAction, lookupSessionRoundsAction, rescheduleSessionAction } from '@feature/backend-v2';
-import { useProcesses } from '@feature/backend-v2/hooks/process/use-processes';
+import { createSessionAction, lookupSessionModesAction, lookupSessionRoundsAction, rescheduleSessionAction } from '@feature/backend';
+import { useProcesses } from '@feature/backend/hooks/process/use-processes';
 import type { InterviewProcess, InterviewSession, UserLookup } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {

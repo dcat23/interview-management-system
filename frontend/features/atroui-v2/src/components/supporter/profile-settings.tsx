@@ -7,7 +7,7 @@ import { Check, Loader2, LogIn, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { signOutAction } from '@feature/auth';
-import { useUpdateMe, type Me } from '@feature/backend-v2';
+import { useUpdateMe, type Me } from '@feature/backend';
 import { capitalize } from '@feature/base/server';
 import {
   fieldInputClass,

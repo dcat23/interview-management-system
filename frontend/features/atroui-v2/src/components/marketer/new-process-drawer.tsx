@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
-import { createProcessAction, lookupProcessTechnologiesAction } from '@feature/backend-v2';
+import { createProcessAction, lookupProcessTechnologiesAction } from '@feature/backend';
 import { extractJobId, type Client, type InterviewProcess, type UserLookup } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {

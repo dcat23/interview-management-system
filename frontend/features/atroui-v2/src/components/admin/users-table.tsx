@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { toast } from 'sonner';
 import { ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react';
 
-import { getUsersAction } from '@feature/backend-v2';
+import { getUsersAction } from '@feature/backend';
 import { USER_ROLES, type User, type UserRole } from '@feature/base/server';
 import { cn } from '../../lib/ui/utils';
 import { Avatar, AvatarFallback } from '../ui/common/avatar';

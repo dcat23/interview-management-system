@@ -1,54 +1,17 @@
-'use server';
+import 'server-only';
 
 import { withApi } from '@next-feature/client/server';
-import { ApiError } from '../config/client';
-import { BACKEND_API_URL } from '../config/env';
+import api from '../config/client';
+import { type ImportCsvResponse } from '../types/schedule-import';
 
-export type ImportRowOutcome = 'IMPORTED' | 'UPDATED' | 'UNCHANGED' | 'FAILED';
-
-export interface ImportRowResult {
-  rowNumber: number;
-  outcome: ImportRowOutcome;
-  candidateId: string | null;
-  processId: string | null;
-  sessionId: string | null;
-  warnings: string[];
-  error: string | null;
-}
-
-export interface ImportSummaryResponse {
-  totalRows: number;
-  imported: number;
-  updated: number;
-  unchanged: number;
-  failed: number;
-  results: ImportRowResult[];
-}
-
+/**
+ * [import-csv]
+ * next-feature@0.2.4
+ */
 export const importCsv = withApi(async (file: File) => {
-  const { getAccessToken } = await import('@feature/auth/server');
-  const token = await getAccessToken();
-
   const formData = new FormData();
   formData.append('file', file);
 
-  const response = await fetch(
-    `${BACKEND_API_URL}/imports/interview-schedule`,
-    {
-      method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: formData,
-    },
-  );
-
-  if (!response.ok) {
-    const problemDetail = await response.json().catch(() => null);
-    throw ApiError.builder()
-      .problemDetail(problemDetail ?? undefined)
-      .status(response.status)
-      .build();
-  }
-
-  const data = await response.json();
-  return data as ImportSummaryResponse;
+  // multipart/form-data: axios sets the boundary for FormData bodies
+  return api.post<ImportCsvResponse>('/imports/interview-schedule', formData);
 }, {});

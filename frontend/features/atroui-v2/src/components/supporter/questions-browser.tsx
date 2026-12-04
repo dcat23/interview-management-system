@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { BookOpenIcon, DownloadIcon, Loader2Icon, SearchIcon } from 'lucide-react';
-import { getQuestionsAction, exportQuestionsByClientAction, exportQuestionsByTopicAction } from '@feature/backend-v2';
+import { getQuestionsAction, exportQuestionsByClientAction, exportQuestionsByTopicAction } from '@feature/backend';
 import type { Client } from '@feature/base/server';
 import { Badge } from '../ui/common/badge';
 import { Button } from '../ui/common/button';
@@ -88,7 +88,7 @@ export function QuestionsBrowser({ clients, initialQuery, initialClientId, initi
   }
 
   // The backend's full-text `q` search already covers topic + body, and ignores `topic`
-  // whenever `q` is present (see getQuestions in @feature/backend-v2/server) — so the topic
+  // whenever `q` is present (see getQuestions in @feature/backend/server) — so the topic
   // filter only takes effect once the free-text search box is empty.
   const topicFilterActive = !debouncedQuery && !!debouncedTopic;
 

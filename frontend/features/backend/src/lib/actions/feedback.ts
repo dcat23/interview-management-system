@@ -1,70 +1,61 @@
-'use server';
+import 'server-only';
 
 import { withApi } from '@next-feature/client/server';
-import { z } from 'zod';
 import api from '../config/client';
-import type { Feedback } from '@feature/base/server';
+import {
+  createFeedbackSchema,
+  updateFeedbackSchema,
+  type CreateFeedbackRequest,
+  type CreateFeedbackResponse,
+  type GetFeedbackResponse,
+  type UpdateFeedbackRequest,
+  type UpdateFeedbackResponse,
+} from '../types/feedback';
 
 /**
  * [get-feedback]
- *
- * GET /sessions/:id/feedback. Any admin, marketer, or supporter may read
- * this for any session (view-all). Returns 404 when no feedback record
- * exists yet — callers should check response.error?.isNotFound to
- * distinguish that from a real failure.
+ * next-feature@0.2.4
  */
-export type GetFeedbackResponse = Feedback;
-
 export const getFeedback = withApi(async (sessionId: string) => {
-  const endpoint = `/sessions/${sessionId}/feedback`;
-  return api.get<GetFeedbackResponse>(endpoint);
+  return api.get<GetFeedbackResponse>(`/sessions/${sessionId}/feedback`);
 }, {});
 
 /**
- * [create-feedback-draft]
- *
- * POST /sessions/:id/feedback. Only the session's assigned supporter may
- * call this — supporterId is set server-side from the JWT. 409 if a
- * feedback record already exists for the session.
+ * [create-feedback]
+ * next-feature@0.2.4
  */
-const createFeedbackSchema = z.object({
-  body: z.string().min(1),
-});
-export type CreateFeedbackRequest = z.infer<typeof createFeedbackSchema>;
-export type CreateFeedbackResponse = Feedback;
+export const createFeedback = withApi(
+  async (sessionId: string, options: CreateFeedbackRequest) => {
+    const parsed = createFeedbackSchema.safeParse(options);
 
-export const createFeedback = withApi(async (sessionId: string, options: CreateFeedbackRequest) => {
-  const parsed = createFeedbackSchema.safeParse(options);
+    if (!parsed.success) {
+      throw parsed.error;
+    }
 
-  if (!parsed.success) {
-    throw parsed.error;
-  }
-
-  const endpoint = `/sessions/${sessionId}/feedback`;
-  return api.post<CreateFeedbackResponse>(endpoint, parsed.data);
-}, {});
+    return api.post<CreateFeedbackResponse>(
+      `/sessions/${sessionId}/feedback`,
+      parsed.data,
+    );
+  },
+  {},
+);
 
 /**
  * [update-feedback]
- *
- * PATCH /sessions/:id/feedback. Only the authoring supporter may call this
- * — edit-own, not view-all. Set isSubmitted: true to lock the record;
- * submittedAt is set server-side. 409 once already submitted.
+ * next-feature@0.2.4
  */
-const updateFeedbackSchema = z.object({
-  body: z.string().optional(),
-  isSubmitted: z.boolean().optional(),
-});
-export type UpdateFeedbackRequest = z.infer<typeof updateFeedbackSchema>;
-export type UpdateFeedbackResponse = Feedback;
+export const updateFeedback = withApi(
+  async (sessionId: string, options: UpdateFeedbackRequest) => {
+    const parsed = updateFeedbackSchema.safeParse(options);
 
-export const updateFeedback = withApi(async (sessionId: string, options: UpdateFeedbackRequest) => {
-  const parsed = updateFeedbackSchema.safeParse(options);
+    if (!parsed.success) {
+      throw parsed.error;
+    }
 
-  if (!parsed.success) {
-    throw parsed.error;
-  }
-
-  const endpoint = `/sessions/${sessionId}/feedback`;
-  return api.patch<UpdateFeedbackResponse>(endpoint, parsed.data);
-}, {});
+    return api.patch<UpdateFeedbackResponse>(
+      `/sessions/${sessionId}/feedback`,
+      parsed.data,
+    );
+  },
+  {},
+);

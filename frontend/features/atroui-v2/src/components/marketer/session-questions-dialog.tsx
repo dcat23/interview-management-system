@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { BookOpenIcon } from 'lucide-react';
-import { getSessionQuestionsAction } from '@feature/backend-v2';
+import { getSessionQuestionsAction } from '@feature/backend';
 import type { InterviewSession } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {

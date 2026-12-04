@@ -6,7 +6,7 @@ import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import { CheckIcon, Loader2Icon, LockIcon, MessageSquareIcon, SendIcon, SparklesIcon } from 'lucide-react';
 
-import { createFeedbackAction, getFeedbackAction, updateFeedbackAction } from '@feature/backend-v2';
+import { createFeedbackAction, getFeedbackAction, updateFeedbackAction } from '@feature/backend';
 import type { InterviewSession } from '@feature/base/server';
 import {
   Card,

@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 
-import { createUserAction, updateUserAction, type UpdateUserRequest } from '@feature/backend-v2';
+import { createUserAction, updateUserAction, type UpdateUserRequest } from '@feature/backend';
 import { USER_ROLES, type User, type UserRole } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {

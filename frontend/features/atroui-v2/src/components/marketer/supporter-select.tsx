@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CheckIcon, ChevronsUpDownIcon, Loader2Icon } from 'lucide-react';
-import { lookupUsersAction, updateSessionAction } from '@feature/backend-v2';
+import { lookupUsersAction, updateSessionAction } from '@feature/backend';
 import type { InterviewSession } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {
