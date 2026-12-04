@@ -4,8 +4,8 @@ import { useMemo, useState } from 'react';
 import moment from 'moment';
 import { useQueryClient } from '@tanstack/react-query';
 import { BanIcon, CalendarClockIcon, Loader2Icon } from 'lucide-react';
-import { useSessions } from '@feature/backend/hooks/session/use-sessions';
-import { useTransitionSessionStatus } from '@feature/backend/hooks/session/use-transition-session-status';
+import { useSessions } from '@feature/backend-v2/hooks/session/use-sessions';
+import { useTransitionSessionStatus } from '@feature/backend-v2/hooks/session/use-transition-session-status';
 import type { InterviewSession } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {

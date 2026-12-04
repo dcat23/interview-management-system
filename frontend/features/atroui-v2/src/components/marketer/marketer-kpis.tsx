@@ -2,8 +2,8 @@
 
 import moment from 'moment';
 import { TriangleAlertIcon } from 'lucide-react';
-import { useProcesses } from '@feature/backend/hooks/process/use-processes';
-import { useSessions } from '@feature/backend/hooks/session/use-sessions';
+import { useProcesses } from '@feature/backend-v2/hooks/process/use-processes';
+import { useSessions } from '@feature/backend-v2/hooks/session/use-sessions';
 import type { SessionStatus } from '@feature/base/server';
 import { StatTile } from '../ui/common/stat-tile';
 

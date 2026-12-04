@@ -6,7 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Check, Copy, Download, KeyRound, Loader2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { createApiKey, revokeApiKey } from '@feature/backend/server';
+import { createApiKeyAction, revokeApiKeyAction } from '@feature/backend-v2';
 import type { ApiKey, ApiKeyCreated } from '@feature/base/server';
 import { cn } from '../../lib/ui/utils';
 import {
@@ -167,7 +167,7 @@ export function ApiKeySettings({ keys, created, onCreatedChange }: Props) {
 
     setCreating(true);
     setError(null);
-    const result = await createApiKey({ name: name.trim(), expiresInDays });
+    const result = await createApiKeyAction({ name: name.trim(), expiresInDays });
     setCreating(false);
 
     if (!result.success || !result.data) {
@@ -182,7 +182,7 @@ export function ApiKeySettings({ keys, created, onCreatedChange }: Props) {
 
   const onRevoke = async (id: string) => {
     setRevokingId(id);
-    const result = await revokeApiKey({ id });
+    const result = await revokeApiKeyAction({ id });
     setRevokingId(null);
     setConfirmId(null);
 

@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 
-import { createUser, updateUser, type UpdateUserRequest } from '@feature/backend/server';
+import { createUserAction, updateUserAction, type UpdateUserRequest } from '@feature/backend-v2';
 import { USER_ROLES, type User, type UserRole } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {
@@ -93,8 +93,8 @@ export function UserFormDialog({ open, onOpenChange, user, isSelf, onSaved }: Pr
     setSaving(true);
     setError(null);
     const result = isEdit
-      ? await updateUser({ id: user.id, ...changes })
-      : await createUser({
+      ? await updateUserAction({ id: user.id, ...changes })
+      : await createUserAction({
           name: form.name.trim(),
           email: form.email.trim(),
           password: form.password,

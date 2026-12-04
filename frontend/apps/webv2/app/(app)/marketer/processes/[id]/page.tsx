@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@feature/auth/server';
-import { getProcessById } from '@feature/backend/server';
+import { getProcessById } from '@feature/backend-v2/server';
 import { MarketerProcessView } from '@feature/atroui-v2';
 
 interface Props {

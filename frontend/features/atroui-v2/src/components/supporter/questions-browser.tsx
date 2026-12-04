@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { BookOpenIcon, DownloadIcon, Loader2Icon, SearchIcon } from 'lucide-react';
-import { getQuestions, exportQuestionsByClient, exportQuestionsByTopic } from '@feature/backend/server';
+import { getQuestionsAction, exportQuestionsByClientAction, exportQuestionsByTopicAction } from '@feature/backend-v2';
 import type { Client } from '@feature/base/server';
 import { Badge } from '../ui/common/badge';
 import { Button } from '../ui/common/button';
@@ -88,7 +88,7 @@ export function QuestionsBrowser({ clients, initialQuery, initialClientId, initi
   }
 
   // The backend's full-text `q` search already covers topic + body, and ignores `topic`
-  // whenever `q` is present (see getQuestions in @feature/backend/server) — so the topic
+  // whenever `q` is present (see getQuestions in @feature/backend-v2/server) — so the topic
   // filter only takes effect once the free-text search box is empty.
   const topicFilterActive = !debouncedQuery && !!debouncedTopic;
 
@@ -105,8 +105,8 @@ export function QuestionsBrowser({ clients, initialQuery, initialClientId, initi
 
     startExportTransition(async () => {
       const response = selectedClient
-        ? await exportQuestionsByTopic(clientId)
-        : await exportQuestionsByClient(undefined);
+        ? await exportQuestionsByTopicAction(clientId)
+        : await exportQuestionsByClientAction(undefined);
       if (response.success && response.data) {
         const date = new Date().toISOString().slice(0, 10);
         downloadMarkdown(`${label}-${suffix}-${date}.md`, response.data);
@@ -119,7 +119,7 @@ export function QuestionsBrowser({ clients, initialQuery, initialClientId, initi
   const { data, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useInfiniteQuery({
     queryKey: ['supporter-questions', debouncedQuery, clientId, debouncedTopic],
     queryFn: async ({ pageParam }) => {
-      const response = await getQuestions({
+      const response = await getQuestionsAction({
         q: debouncedQuery || undefined,
         clientId: clientId || undefined,
         topic: debouncedTopic || undefined,

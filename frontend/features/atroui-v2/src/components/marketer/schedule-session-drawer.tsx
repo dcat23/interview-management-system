@@ -4,8 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import moment from 'moment';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, XIcon } from 'lucide-react';
-import { createSession, lookupSessionModes, lookupSessionRounds, rescheduleSession } from '@feature/backend/server';
-import { useProcesses } from '@feature/backend/hooks/process/use-processes';
+import { createSessionAction, lookupSessionModesAction, lookupSessionRoundsAction, rescheduleSessionAction } from '@feature/backend-v2';
+import { useProcesses } from '@feature/backend-v2/hooks/process/use-processes';
 import type { InterviewProcess, InterviewSession, UserLookup } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {
@@ -25,12 +25,12 @@ import { ValueAutocompleteField } from './value-autocomplete-field';
 const DEFAULT_DURATION_MINUTES = 60;
 
 async function lookupModes(query: string) {
-  const { data } = await lookupSessionModes(query);
+  const { data } = await lookupSessionModesAction(query);
   return data ?? [];
 }
 
 async function lookupRounds(query: string) {
-  const { data } = await lookupSessionRounds(query);
+  const { data } = await lookupSessionRoundsAction(query);
   return data ?? [];
 }
 
@@ -224,8 +224,8 @@ export function ScheduleSessionDrawer({
       scheduledAt: form.scheduledAt.toISOString(),
     };
     const result = rescheduleFrom
-      ? await rescheduleSession(rescheduleFrom.id, request)
-      : await createSession((process as InterviewProcess).id, request);
+      ? await rescheduleSessionAction(rescheduleFrom.id, request)
+      : await createSessionAction((process as InterviewProcess).id, request);
     setSaving(false);
 
     if (!result.success || !result.data) {

@@ -6,8 +6,8 @@ import moment from 'moment';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CalendarPlusIcon, FileTextIcon, UserMinusIcon } from 'lucide-react';
-import { updateProcess } from '@feature/backend/server';
-import { useProcesses } from '@feature/backend/hooks/process/use-processes';
+import { updateProcessAction } from '@feature/backend-v2';
+import { useProcesses } from '@feature/backend-v2/hooks/process/use-processes';
 import type { InterviewProcess } from '@feature/base/server';
 import {
   ActionTable,
@@ -85,7 +85,7 @@ export function StalledProcesses() {
   });
 
   const withdraw = async (process: InterviewProcess) => {
-    const result = await updateProcess(process.id, {
+    const result = await updateProcessAction(process.id, {
       status: 'WITHDRAWN',
       closedAt: new Date().toISOString(),
     });

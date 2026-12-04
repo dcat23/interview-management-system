@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import moment from 'moment';
 import { ArrowRightIcon, CalendarPlusIcon, FileTextIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { useProcesses } from '@feature/backend/hooks/process/use-processes';
+import { useProcesses } from '@feature/backend-v2/hooks/process/use-processes';
 import type { InterviewProcess } from '@feature/base/server';
 import {
   ActionTable,

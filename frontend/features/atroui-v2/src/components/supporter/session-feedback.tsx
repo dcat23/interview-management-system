@@ -6,7 +6,7 @@ import { useSession } from 'next-auth/react';
 import { toast } from 'sonner';
 import { CheckIcon, Loader2Icon, LockIcon, MessageSquareIcon, SendIcon, SparklesIcon } from 'lucide-react';
 
-import { createFeedback, getFeedback, updateFeedback } from '@feature/backend/server';
+import { createFeedbackAction, getFeedbackAction, updateFeedbackAction } from '@feature/backend-v2';
 import type { InterviewSession } from '@feature/base/server';
 import {
   Card,
@@ -33,7 +33,7 @@ export function SessionFeedback({ session }: Props) {
 
   const { data: response, isLoading } = useQuery({
     queryKey: ['feedback', session.id],
-    queryFn: () => getFeedback(session.id),
+    queryFn: () => getFeedbackAction(session.id),
   });
 
   const feedback = response?.success ? response.data : null;
@@ -69,8 +69,8 @@ export function SessionFeedback({ session }: Props) {
   async function persist(body: string) {
     setSaveStatus('saving');
     const result = feedbackIdRef.current
-      ? await updateFeedback(session.id, { body })
-      : await createFeedback(session.id, { body });
+      ? await updateFeedbackAction(session.id, { body })
+      : await createFeedbackAction(session.id, { body });
 
     if (result.success && result.data) {
       feedbackIdRef.current = result.data.id;
@@ -94,7 +94,7 @@ export function SessionFeedback({ session }: Props) {
 
     let currentId = feedbackIdRef.current;
     if (!currentId) {
-      const created = await createFeedback(session.id, { body: content });
+      const created = await createFeedbackAction(session.id, { body: content });
       if (!created.success || !created.data) {
         toast.error(created.message ?? 'Failed to save feedback before submitting');
         return;
@@ -103,10 +103,10 @@ export function SessionFeedback({ session }: Props) {
       feedbackIdRef.current = currentId;
       setFeedbackId(currentId);
     } else if (content !== (feedback?.body ?? '')) {
-      await updateFeedback(session.id, { body: content });
+      await updateFeedbackAction(session.id, { body: content });
     }
 
-    const result = await updateFeedback(session.id, { isSubmitted: true });
+    const result = await updateFeedbackAction(session.id, { isSubmitted: true });
     if (result.success && result.data) {
       setSubmitted(true);
       setSubmittedAt(result.data.submittedAt);

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2Icon, XIcon } from 'lucide-react';
-import { lookupUsers } from '@feature/backend/server';
+import { lookupUsersAction } from '@feature/backend-v2';
 import type { UserLookup, UserRole } from '@feature/base/server';
 import { fieldInputClass, fieldLabelClass } from '../supporter/settings-fields';
 import { useDebouncedValue } from '@feature/base';
@@ -31,7 +31,7 @@ export function UserLookupField({ label, role, value, onChange, placeholder, dis
   const { data: results = [], isFetching } = useQuery({
     queryKey: ['user-lookup', role, debouncedQuery],
     queryFn: async () => {
-      const { data } = await lookupUsers({ query: debouncedQuery, role });
+      const { data } = await lookupUsersAction({ query: debouncedQuery, role });
       return data ?? [];
     },
     enabled,

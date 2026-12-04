@@ -4,7 +4,7 @@ import Link from 'next/link';
 import moment from 'moment';
 import { Activity, ArrowUpRight, Circle } from 'lucide-react';
 
-import { useProcesses } from '@feature/backend/hooks/process/use-processes';
+import { useProcesses } from '@feature/backend-v2/hooks/process/use-processes';
 import type { InterviewProcess } from '@feature/base/server';
 import { Skeleton } from '../ui/common/skeleton';
 import { cn } from '../../lib/ui/utils';

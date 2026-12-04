@@ -3,7 +3,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2Icon, PlusIcon, XIcon } from 'lucide-react';
-import { createClient, getClients } from '@feature/backend/server';
+import { createClientAction, getClientsAction } from '@feature/backend-v2';
 import type { Client } from '@feature/base/server';
 import { cn } from '../../lib/ui/utils';
 import { fieldInputClass, fieldLabelClass } from '../supporter/settings-fields';
@@ -31,7 +31,7 @@ export function ClientLookupField({ value, onChange, disabled }: Props) {
   const { data: clients = [], isFetching } = useQuery({
     queryKey: ['clients', 'lookup', debouncedQuery],
     queryFn: async () => {
-      const { data } = await getClients({
+      const { data } = await getClientsAction({
         page: 0,
         limit: 10,
         isActive: true,
@@ -64,7 +64,7 @@ export function ClientLookupField({ value, onChange, disabled }: Props) {
   const create = async () => {
     setCreating(true);
     setError(null);
-    const result = await createClient({ name: trimmed });
+    const result = await createClientAction({ name: trimmed });
     setCreating(false);
 
     if (!result.success || !result.data) {

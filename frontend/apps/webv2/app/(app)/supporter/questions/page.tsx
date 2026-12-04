@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@feature/auth/server';
-import { getClients } from '@feature/backend/server';
+import { getClients } from '@feature/backend-v2/server';
 import { QuestionsBrowser } from '@feature/atroui-v2';
 
 interface Props {

@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { BookOpenIcon } from 'lucide-react';
-import { getSessionQuestions } from '@feature/backend/server';
+import { getSessionQuestionsAction } from '@feature/backend-v2';
 import type { InterviewSession } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {
@@ -55,7 +55,7 @@ function QuestionList({ sessionId }: QuestionListProps) {
   const { data: questions = [], isLoading } = useQuery({
     queryKey: ['session-questions', sessionId, 'read-only'],
     queryFn: async () => {
-      const response = await getSessionQuestions(sessionId);
+      const response = await getSessionQuestionsAction(sessionId);
       if (!response.success) return [];
       return [...response.data].sort((a, b) => a.displayOrder - b.displayOrder);
     },

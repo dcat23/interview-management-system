@@ -5,7 +5,7 @@ import moment from 'moment';
 import { useQueryClient } from '@tanstack/react-query';
 import { CalendarClockIcon, Loader2Icon } from 'lucide-react';
 import { toast } from 'sonner';
-import { useTransitionSessionStatus } from '@feature/backend/hooks/session/use-transition-session-status';
+import { useTransitionSessionStatus } from '@feature/backend-v2/hooks/session/use-transition-session-status';
 import {
   MARKETER_RESCHEDULABLE_STATUSES,
   MARKETER_SESSION_TRANSITIONS,

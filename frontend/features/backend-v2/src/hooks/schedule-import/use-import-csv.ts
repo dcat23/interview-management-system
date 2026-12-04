@@ -2,13 +2,12 @@
 
 import { useMutation } from '@tanstack/react-query';
 import { ApiError } from '@next-feature/client';
-import { updateMeAction } from '../lib/actions/me.action';
-import type { UpdateMeRequest } from '../lib/types/me';
+import { importCsvAction } from '../../lib/actions/schedule-import.action';
 
-export function useUpdateMe() {
+export function useImportCsv() {
   return useMutation({
-    mutationFn: async (options: UpdateMeRequest) => {
-      const response = await updateMeAction(options);
+    mutationFn: async (file: File) => {
+      const response = await importCsvAction(file);
 
       if (!response.success) {
         throw ApiError.of(response.error);

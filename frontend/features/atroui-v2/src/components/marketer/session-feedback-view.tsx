@@ -3,7 +3,7 @@
 import moment from 'moment';
 import { useQuery } from '@tanstack/react-query';
 import { CheckIcon, LockIcon } from 'lucide-react';
-import { getFeedback } from '@feature/backend/server';
+import { getFeedbackAction } from '@feature/backend-v2';
 import type { InterviewSession } from '@feature/base/server';
 import { Badge } from '../ui/common/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/common/card';
@@ -21,7 +21,7 @@ export function SessionFeedbackView({ session }: Props) {
   const { data: feedback, isLoading } = useQuery({
     queryKey: ['feedback', session.id],
     queryFn: async () => {
-      const response = await getFeedback(session.id);
+      const response = await getFeedbackAction(session.id);
       // No feedback record yet comes back as an unsuccessful response.
       return response.success ? (response.data ?? null) : null;
     },

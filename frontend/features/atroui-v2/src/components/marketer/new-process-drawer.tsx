@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
-import { createProcess, lookupProcessTechnologies } from '@feature/backend/server';
+import { createProcessAction, lookupProcessTechnologiesAction } from '@feature/backend-v2';
 import { extractJobId, type Client, type InterviewProcess, type UserLookup } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {
@@ -20,7 +20,7 @@ import { UserLookupField } from './user-lookup-field';
 import { ValueAutocompleteField } from './value-autocomplete-field';
 
 async function lookupTechnologies(query: string) {
-  const { data } = await lookupProcessTechnologies(query);
+  const { data } = await lookupProcessTechnologiesAction(query);
   return data ?? [];
 }
 
@@ -89,7 +89,7 @@ export function NewProcessDrawer({ open, onOpenChange, marketerId, onCreated }: 
 
     setSaving(true);
     setError(null);
-    const result = await createProcess({
+    const result = await createProcessAction({
       candidateId: form.candidate.id,
       clientId: form.client.id,
       marketerId,

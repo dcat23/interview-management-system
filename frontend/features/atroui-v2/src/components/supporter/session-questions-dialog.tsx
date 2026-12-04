@@ -6,14 +6,14 @@ import { toast } from 'sonner';
 import { BookOpenIcon, Loader2Icon, PlusIcon, SearchIcon } from 'lucide-react';
 import type { InterviewSession, Question, SessionQuestion } from '@feature/base/server';
 import {
-  bulkCreateSessionQuestions,
-  getQuestionById,
-  getQuestions,
-  getSessionQuestions,
-  linkQuestion,
-  unlinkQuestion,
-} from '@feature/backend/server';
-import { useClients } from '@feature/backend/hooks/client/use-clients';
+  bulkCreateSessionQuestionsAction,
+  getQuestionByIdAction,
+  getQuestionsAction,
+  getSessionQuestionsAction,
+  linkQuestionAction,
+  unlinkQuestionAction,
+} from '@feature/backend-v2';
+import { useClients } from '@feature/backend-v2/hooks/client/use-clients';
 import {
   Dialog,
   DialogContent,
@@ -82,13 +82,13 @@ export function SessionQuestionsDialog({ session }: Props) {
   const sessionQuestionsQuery = useQuery({
     queryKey: ['session-questions', session.id],
     queryFn: async () => {
-      const response = await getSessionQuestions(session.id);
+      const response = await getSessionQuestionsAction(session.id);
       if (!response.success) {
         toast.error(response.message ?? 'Failed to load linked questions');
         return [];
       }
       const sorted = [...response.data].sort((a, b) => a.displayOrder - b.displayOrder);
-      const questions = await Promise.all(sorted.map((sq) => getQuestionById(sq.questionId)));
+      const questions = await Promise.all(sorted.map((sq) => getQuestionByIdAction(sq.questionId)));
       return sorted
         .map((sq, i) => ({ sessionQuestion: sq, question: questions[i]?.success ? questions[i].data : null }))
         .filter(
@@ -132,7 +132,7 @@ export function SessionQuestionsDialog({ session }: Props) {
   const searchQuery = useQuery({
     queryKey: ['session-question-search', clientId, debouncedQuery],
     queryFn: async () => {
-      const response = await getQuestions({ clientId, q: debouncedQuery || undefined, limit: 20 });
+      const response = await getQuestionsAction({ clientId, q: debouncedQuery || undefined, limit: 20 });
       if (!response.success) {
         toast.error(response.message ?? 'Failed to search questions');
       }
@@ -149,7 +149,7 @@ export function SessionQuestionsDialog({ session }: Props) {
 
   function handleUnlink(item: LinkedItem) {
     startMutation(async () => {
-      const response = await unlinkQuestion({ sessionId: session.id, questionId: item.sessionQuestion.questionId });
+      const response = await unlinkQuestionAction({ sessionId: session.id, questionId: item.sessionQuestion.questionId });
       if (!response.success) {
         toast.error(response.message ?? 'Failed to remove question');
         setItems((prev) =>
@@ -176,7 +176,7 @@ export function SessionQuestionsDialog({ session }: Props) {
   function handleLink(question: Question) {
     if (isMutating || linkedQuestionIds.has(question.id)) return;
     startMutation(async () => {
-      const response = await linkQuestion(session.id, { questionId: question.id, displayOrder: items.length + 1 });
+      const response = await linkQuestionAction(session.id, { questionId: question.id, displayOrder: items.length + 1 });
       if (response.success && response.data) {
         setItems((prev) => [...prev, toItem(response.data, question)]);
         toast.success('Question linked to session');
@@ -197,7 +197,7 @@ export function SessionQuestionsDialog({ session }: Props) {
       return;
     }
     startMutation(async () => {
-      const response = await bulkCreateSessionQuestions(session.id, {
+      const response = await bulkCreateSessionQuestionsAction(session.id, {
         questions: [
           {
             clientId,
@@ -211,7 +211,7 @@ export function SessionQuestionsDialog({ session }: Props) {
       });
       const result = response.data?.results[0];
       if (response.success && result?.outcome === 'CREATED' && result.questionId && result.sessionQuestionId) {
-        const questionResponse = await getQuestionById(result.questionId);
+        const questionResponse = await getQuestionByIdAction(result.questionId);
         if (questionResponse.success) {
           const sessionQuestion: SessionQuestion = {
             id: result.sessionQuestionId,

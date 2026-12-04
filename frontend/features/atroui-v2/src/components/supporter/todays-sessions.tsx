@@ -5,7 +5,7 @@ import moment from 'moment';
 import { CalendarClockIcon } from 'lucide-react';
 import type { InterviewSession } from '@feature/base/server';
 
-import { useSessions } from '@feature/backend/hooks/session/use-sessions';
+import { useSessions } from '@feature/backend-v2/hooks/session/use-sessions';
 import {
   Card,
   CardContent,

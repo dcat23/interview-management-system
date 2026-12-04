@@ -9,7 +9,7 @@ import { Card } from './ui/common/card';
 import { Progress } from './ui/common/progress';
 import { Separator } from './ui/common/separator';
 import { logger } from '@next-feature/logging';
-import { importCsv, ImportSummaryResponse } from '@feature/backend/server';
+import { importCsvAction, ImportSummaryResponse } from '@feature/backend-v2';
 
 const log = logger.child({ module: 'schedule-import' });
 
@@ -38,7 +38,7 @@ export default function ScheduleImport() {
       { id, name: file.name, progress: 40, status: 'uploading' },
     ]);
 
-    importCsv(file)
+    importCsvAction(file)
       .then((response) => {
         if (!response.success) {
           throw response.error ?? new Error(response.message);

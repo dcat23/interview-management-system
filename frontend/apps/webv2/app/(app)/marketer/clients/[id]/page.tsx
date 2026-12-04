@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import moment from 'moment';
 import { auth } from '@feature/auth/server';
-import { getClientById } from '@feature/backend/server';
+import { getClientById } from '@feature/backend-v2/server';
 import { ClientActiveProcesses } from '@feature/atroui-v2';
 
 interface Props {

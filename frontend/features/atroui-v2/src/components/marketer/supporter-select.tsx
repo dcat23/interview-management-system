@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CheckIcon, ChevronsUpDownIcon, Loader2Icon } from 'lucide-react';
-import { lookupUsers, updateSession } from '@feature/backend/server';
+import { lookupUsersAction, updateSessionAction } from '@feature/backend-v2';
 import type { InterviewSession } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {
@@ -38,7 +38,7 @@ export function SupporterSelect({ session, onUpdated }: Props) {
   const { data: supporters = [], isFetching } = useQuery({
     queryKey: ['user-lookup', 'SUPPORTER', debouncedQuery],
     queryFn: async () => {
-      const { data } = await lookupUsers({ query: debouncedQuery, role: 'SUPPORTER' });
+      const { data } = await lookupUsersAction({ query: debouncedQuery, role: 'SUPPORTER' });
       return data ?? [];
     },
     enabled: open,
@@ -50,7 +50,7 @@ export function SupporterSelect({ session, onUpdated }: Props) {
     if (supporterId === session.supporterId) return;
 
     setSaving(true);
-    const result = await updateSession(session.id, { supporterId });
+    const result = await updateSessionAction(session.id, { supporterId });
     setSaving(false);
 
     if (!result.success || !result.data) {

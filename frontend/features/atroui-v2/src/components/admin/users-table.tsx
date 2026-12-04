@@ -5,7 +5,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { toast } from 'sonner';
 import { ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react';
 
-import { getUsers } from '@feature/backend/server';
+import { getUsersAction } from '@feature/backend-v2';
 import { USER_ROLES, type User, type UserRole } from '@feature/base/server';
 import { cn } from '../../lib/ui/utils';
 import { Avatar, AvatarFallback } from '../ui/common/avatar';
@@ -78,7 +78,7 @@ export function UsersTable({ currentUserEmail }: Props) {
   const { data, isLoading, isFetching, isPlaceholderData } = useQuery({
     queryKey: ['admin-users', role, status, page],
     queryFn: async () => {
-      const response = await getUsers({
+      const response = await getUsersAction({
         role: role ?? undefined,
         isActive: status === 'active',
         page,
