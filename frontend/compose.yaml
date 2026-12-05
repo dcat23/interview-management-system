@@ -1,15 +1,15 @@
 services:
-  webv2:
+  web:
     build:
       context: .
-      dockerfile: apps/webv2/Dockerfile
+      dockerfile: apps/web/Dockerfile
     ports:
       - '3000:3000'
     # The app's own variables. localhost inside the container is the container
     # itself: reach services on the host via host.docker.internal, and other
     # compose services by their service name.
     env_file:
-      - path: apps/webv2/.env
+      - path: apps/web/.env
         required: false
     environment:
       PORT: '3000'

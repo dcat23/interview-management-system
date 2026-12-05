@@ -1,0 +1,30 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "radix-nova",
+  "rsc": true,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "app/global.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "lucide",
+  "rtl": false,
+  "aliases": {
+    "components": "@app/web/components/ui",
+    "utils": "@app/web/lib/ui/utils",
+    "ui": "@app/web/components/ui/common",
+    "lib": "@app/web/lib/ui",
+    "hooks": "@app/web/hooks/ui"
+  },
+  "menuColor": "default",
+  "menuAccent": "subtle",
+  "registries": {
+    "@animate-ui": "https://animate-ui.com/r/{name}.json",
+    "@atroui": "https://www.atroui.com/r/{name}.json",
+    "@blocks-so": "https://blocks.so/r/{name}.json",
+    "@cnippet": "https://ui.cnippet.dev/r/{name}.json"
+  }
+}

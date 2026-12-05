@@ -57,7 +57,7 @@
     },
     "next-feature": {
       "component": {
-        "projectName": "webv2",
+        "projectName": "web",
         "inferPath": true
       },
       "feature": {
@@ -74,10 +74,10 @@
         "actionType": "api"
       },
       "dotenv": {
-        "projects": ["webv2"]
+        "projects": ["web"]
       },
       "store": {
-        "projectName": "webv2",
+        "projectName": "web",
         "export": false
       },
       "client-config": {
