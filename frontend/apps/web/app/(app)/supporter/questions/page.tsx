@@ -1,23 +1,34 @@
-import { Suspense } from 'react';
-import { getClients, getQuestions } from '@feature/backend/server';
-import { QuestionsBrowser } from '@app/web/components/supporter/questions-browser';
-import QuestionsLoading from './loading';
+import { redirect } from 'next/navigation';
+import { auth } from '@feature/auth/server';
+import { getClients } from '@feature/backend/server';
+import { QuestionsBrowser } from '@feature/atroui';
 
-// No pagination UI on this page yet — fetch a generously large page so the
-// "all questions" browse view is effectively complete for current data volumes.
-const MAX = 100;
+interface Props {
+  searchParams: Promise<{ query?: string; clientId?: string; topic?: string }>;
+}
 
-async function SupporterQuestionsPage() {
-  const [{ data: questionPage }, { data: clientPage }] = await Promise.all([
-    getQuestions({ limit: MAX }),
-    getClients({ limit: MAX }),
-  ]);
+async function AppSupporterQuestionsPage(props: Props) {
+  const session = await auth();
+
+  if (session?.user?.role !== 'supporter') {
+    redirect('/login');
+  }
+
+  const { query, clientId, topic } = await props.searchParams;
+  const clientsResponse = await getClients({
+    limit: 100,
+    isActive: true,
+    sort: 'name,asc',
+  });
 
   return (
-    <Suspense fallback={<QuestionsLoading />}>
-      <QuestionsBrowser questions={questionPage.data} clients={clientPage.data} />
-    </Suspense>
+    <QuestionsBrowser
+      clients={clientsResponse.data.data}
+      initialQuery={query}
+      initialClientId={clientId}
+      initialTopic={topic}
+    />
   );
 }
 
-export default SupporterQuestionsPage;
+export default AppSupporterQuestionsPage;

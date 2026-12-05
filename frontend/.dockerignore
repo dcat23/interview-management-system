@@ -1,0 +1,12 @@
+# Build context for the Dockerfiles in this workspace (next-feature:docker)
+.git
+**/node_modules
+dist
+tmp
+.nx
+**/.next
+coverage
+*.log
+**/.env
+**/.env.*
+!**/.env.example

@@ -1,7 +1,8 @@
 const nextJest = require('next/jest.js');
 
 const createJestConfig = nextJest({
-  dir: './',
+  // The app directory: nx runs jest from the workspace root
+  dir: __dirname,
 });
 
 const config = {

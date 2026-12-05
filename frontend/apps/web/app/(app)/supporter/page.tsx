@@ -1,59 +1,27 @@
+import { redirect } from 'next/navigation';
 import { auth } from '@feature/auth/server';
-import {
-  getInterviewProcesses,
-  getInterviewSessions,
-} from '@feature/backend/server';
-import { buildActivityFeed } from '@app/web/lib/supporter/activity-feed';
-import { NextSessionCard } from '@app/web/components/supporter/dashboard/next-session-card';
-import { AwaitingFeedbackList } from '@app/web/components/supporter/awaiting-feedback-list';
-import { ActiveProcessesSummary } from '@app/web/components/supporter/dashboard/active-processes-summary';
-import { ProcessUpdatesFeed } from '@app/web/components/supporter/process-updates-feed';
+import { TodaysSessions } from '@feature/atroui';
 
-// No pagination UI on this page yet — fetch a generously large page so the
-// dashboard summaries are effectively complete for current data volumes.
-const MAX = 100;
+export default async function SupporterPage() {
+  const session = await auth();
 
-async function SupporterPage() {
-  const [session, { data: sessionPage }, { data: processPage }] =
-    await Promise.all([
-      auth(),
-      getInterviewSessions({ limit: MAX }),
-      getInterviewProcesses({ limit: MAX }),
-    ]);
-
-  const sessionCards = sessionPage.data;
-  const processCards = processPage.data;
-
-  const awaitingFeedback = sessionCards.filter((s) => s.status === 'IN_REVIEW');
-  const updates = buildActivityFeed(sessionCards, processCards);
+  if (session?.user?.role !== 'supporter') {
+    redirect('/login');
+  }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-10">
+    <div className="flex flex-col gap-6">
       <div>
-        <p className="mb-2 font-mono text-xs uppercase tracking-widest text-muted-foreground">
-          Supporter Dashboard
-        </p>
-        <h1 className="text-4xl font-light tracking-tight md:text-5xl">
-          Welcome back,{' '}
-          <span className="font-semibold text-primary">
-            {session?.user?.name}
-          </span>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          Supporter dashboard
         </h1>
-        <p className="mt-3 text-lg text-muted-foreground">
-          Your interview sessions and process activity at a glance
+        <p className="mt-1 text-muted-foreground">
+          Welcome back{session.user.name ? `, ${session.user.name}` : ''}.
+          Here&apos;s what&apos;s on today.
         </p>
       </div>
 
-      <NextSessionCard />
-
-      <ActiveProcessesSummary />
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        <AwaitingFeedbackList sessions={awaitingFeedback} />
-        <ProcessUpdatesFeed updates={updates} />
-      </div>
+      <TodaysSessions />
     </div>
   );
 }
-
-export default SupporterPage;

@@ -1,37 +1,32 @@
-'use server';
+import 'server-only';
 
 import { withApi } from '@next-feature/client/server';
-import { z } from 'zod';
 import api from '../config/client';
-import type { ApiKey, ApiKeyCreated } from '@feature/base/server';
+import {
+  createApiKeySchema,
+  revokeApiKeySchema,
+  type CreateApiKeyRequest,
+  type CreateApiKeyResponse,
+  type GetApiKeysResponse,
+  type RevokeApiKeyRequest,
+  type RevokeApiKeyResponse,
+} from '../types/api-key';
 
 /**
  * [get-api-keys]
- *
- * GET /api-keys. Returns the caller's own keys only — admin and supporter
- * roles. Not paginated.
+ * next-feature@0.2.4
  */
-export type GetApiKeysResponse = ApiKey[];
-
-export const getApiKeys = withApi(async () => {
-  const endpoint = '/api-keys';
-  return api.get<GetApiKeysResponse>(endpoint);
-}, {});
+export const getApiKeys = withApi(
+  async () => {
+    return api.get<GetApiKeysResponse>('/api-keys');
+  },
+  { fallbackData: [] },
+);
 
 /**
  * [create-api-key]
- *
- * POST /api-keys. Issues an AI_AGENT-scoped key owned by the caller. The
- * raw key and bearer token are in this response only — surface them
- * immediately, they can't be fetched again.
+ * next-feature@0.2.4
  */
-const createApiKeySchema = z.object({
-  name: z.string().trim().min(1),
-  expiresInDays: z.number().int().min(1).max(180).optional(),
-});
-export type CreateApiKeyRequest = z.infer<typeof createApiKeySchema>;
-export type CreateApiKeyResponse = ApiKeyCreated;
-
 export const createApiKey = withApi(async (options: CreateApiKeyRequest) => {
   const parsed = createApiKeySchema.safeParse(options);
 
@@ -39,22 +34,13 @@ export const createApiKey = withApi(async (options: CreateApiKeyRequest) => {
     throw parsed.error;
   }
 
-  const endpoint = '/api-keys';
-  return api.post<CreateApiKeyResponse>(endpoint, parsed.data);
+  return api.post<CreateApiKeyResponse>('/api-keys', parsed.data);
 }, {});
 
 /**
  * [revoke-api-key]
- *
- * DELETE /api-keys/:id. Soft-revokes — the key stays in the list with
- * revoked: true. Owner or admin.
+ * next-feature@0.2.4
  */
-const revokeApiKeySchema = z.object({
-  id: z.string().uuid(),
-});
-export type RevokeApiKeyRequest = z.infer<typeof revokeApiKeySchema>;
-export type RevokeApiKeyResponse = void;
-
 export const revokeApiKey = withApi(async (options: RevokeApiKeyRequest) => {
   const parsed = revokeApiKeySchema.safeParse(options);
 
@@ -62,6 +48,6 @@ export const revokeApiKey = withApi(async (options: RevokeApiKeyRequest) => {
     throw parsed.error;
   }
 
-  const endpoint = `/api-keys/${parsed.data.id}`;
-  return api.delete<RevokeApiKeyResponse>(endpoint);
+  const { id } = parsed.data;
+  return api.delete<RevokeApiKeyResponse>(`/api-keys/${id}`);
 }, {});

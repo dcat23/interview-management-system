@@ -49,8 +49,18 @@
     },
     "shadcn": {
       "executor": "next-feature:shadcn",
+      "options": {}
+    },
+    "docker-build": {
+      "executor": "nx:run-commands",
       "options": {
-        "args": "apply --preset b3Zgm1YpDG --yes"
+        "command": "docker build -f apps/web/Dockerfile -t web ."
+      }
+    },
+    "docker-run": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "docker compose up --build web"
       }
     }
   }

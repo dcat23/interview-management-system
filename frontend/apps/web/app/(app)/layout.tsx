@@ -1,22 +1,25 @@
 import { ReactNode } from 'react';
+import { redirect } from 'next/navigation';
 import { auth } from '@feature/auth/server';
-import { Header } from '@app/web/components/layout/header';
+import { AppHeader } from '@feature/atroui';
 
 interface Props {
   children: ReactNode;
 }
 
-async function AppLayout(props: Props) {
+export default async function AppLayout({ children }: Props) {
   const session = await auth();
 
+  if (!session?.user?.role || session.error) {
+    redirect('/login');
+  }
+
   return (
-    <div className="min-h-screen bg-background">
-      <Header email={session?.user?.email} role={session?.user?.role} />
-      <main className="pt-16">
-        <div className="px-4 py-6 md:px-8 md:py-8">{props.children}</div>
+    <div className="flex min-h-screen flex-col">
+      <AppHeader email={session.user.email} role={session.user.role} />
+      <main className="flex-1">
+        <div className="mx-auto max-w-6xl px-4 py-8 md:px-6">{children}</div>
       </main>
     </div>
   );
 }
-
-export default AppLayout;

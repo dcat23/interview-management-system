@@ -1,23 +1,35 @@
-"use client"
+'use client';
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query"
-import { getClients } from "@feature/backend/server"
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { getClientsAction } from '../../lib/actions/client.action';
 
 interface UseClientsPageParams {
-  page: number
-  limit: number
-  search?: string
-  isActive?: boolean
-  sort?: string
+  page: number;
+  limit: number;
+  search?: string;
+  isActive?: boolean;
+  sort?: string;
 }
 
-export function useClientsPage({ page, limit, search, isActive, sort }: UseClientsPageParams) {
+export function useClientsPage({
+  page,
+  limit,
+  search,
+  isActive,
+  sort,
+}: UseClientsPageParams) {
   return useQuery({
-    queryKey: ["clients", { page, limit, search, isActive, sort }],
+    queryKey: ['clients', { page, limit, search, isActive, sort }],
     queryFn: async () => {
-      const { data } = await getClients({ page, limit, search, isActive, sort })
-      return data
+      const { data } = await getClientsAction({
+        page,
+        limit,
+        search,
+        isActive,
+        sort,
+      });
+      return data;
     },
     placeholderData: keepPreviousData,
-  })
+  });
 }

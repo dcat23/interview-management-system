@@ -1,39 +1,25 @@
-import { pinoOptions } from "@next-feature/logging/server";
+import { PHASE_PRODUCTION_BUILD } from 'next/constants';
 
-/**
-
- */
 export async function register() {
-    if (process.env.NEXT_RUNTIME === 'nodejs') {
-        const [{ default: pinoHttp }, { default: pino }] = await Promise.all([
-          import('pino-http'),
-          import('pino'),
-        ]);
-    
-        const logger = pino(pinoOptions);
-    
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (globalThis as any).__httpLogger = pinoHttp({
-          logger,
-          customLogLevel(_req: any, res: any, err: unknown) {
-            if (err || res.statusCode >= 500) return 'error';
-            if (res.statusCode >= 400) return 'warn';
-            return 'info';
-          },
-          serializers: {
-            req(req: any) {
-              return {
-                method: req.method,
-                url: req.url,
-                correlationId: req.headers?.['x-correlation-id'],
-              };
-            },
-            res(res: any) {
-              return { statusCode: res.statusCode };
-            },
-          },
-        });
-    
-        logger.info('Next.js server logging registered');
-      }
+  // Fail fast on missing or invalid environment variables (lib/config/env.ts)
+  // instead of on the first request that reads one. Not during next build:
+  // runtime-only variables aren't set there.
+  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.NEXT_PHASE !== PHASE_PRODUCTION_BUILD) {
+    const { exitOnInvalidEnv } = await import('./lib/config/validate-env');
+    exitOnInvalidEnv();
+  }
+
+  // OpenTelemetry tracing over OTLP, only when an endpoint is configured
+  // (OTEL_EXPORTER_OTLP_ENDPOINT): see lib/config/tracing.ts
+  const { registerTracing } = await import('./lib/config/tracing');
+  registerTracing();
+
+  // pino only runs on Node.js: keep it out of the edge instrumentation bundle
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    const [{ registerPino }, { pinoOptions }] = await Promise.all([
+      import('@next-feature/logging/server'),
+      import('./lib/config/logging'),
+    ]);
+    await registerPino(pinoOptions);
+  }
 }

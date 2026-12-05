@@ -6,7 +6,7 @@ interface Props {
 
 export function Layout(props: Props): React.ReactElement {
   return (
-    <>{props.children}</>
+    <div className="flex min-h-screen flex-col">{props.children}</div>
   );
 }
 
