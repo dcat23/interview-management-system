@@ -1,17 +1,20 @@
 # interview management system
 
+[![web](https://img.shields.io/website?url=https%3A%2F%2Fims.catuns.xyz%2Fapi%2Fhealth&label=web&up_message=up&down_message=down)](https://ims.catuns.xyz/api/health)
+[![api](https://img.shields.io/website?url=https%3A%2F%2Fims.catuns.xyz%2Fapi%2Fhealth%2Fservices&label=api&up_message=up&down_message=down)](https://ims.catuns.xyz/api/health/services)
+
 ## Overview
 
 Interview platform for a job training and placement company. Manages the full lifecycle of candidate interview processes — from session scheduling through multi-round progression, question bank management, supporter feedback, and admin reporting.
 
 ## Users and roles
 
-| Role | Responsibilities |
-|---|---|
-| **Candidate** | Views upcoming interview sessions and prep questions scoped to their process |
-| **Marketer** | Creates and manages interview processes and sessions, owns pre-interview status transitions |
+| Role                    | Responsibilities                                                                                          |
+|-------------------------|-----------------------------------------------------------------------------------------------------------|
+| **Candidate**           | Views upcoming interview sessions and prep questions scoped to their process                              |
+| **Marketer**            | Creates and manages interview processes and sessions, owns pre-interview status transitions               |
 | **Interview supporter** | Conducts interviews, links questions asked, submits post-interview feedback, sets post-interview outcomes |
-| **Admin** | Full read/write access across all entities, queries question bank, reviews all feedback and timelines |
+| **Admin**               | Full read/write access across all entities, queries question bank, reviews all feedback and timelines     |
 
 ## Architecture decision
 
@@ -81,17 +84,17 @@ Background job that auto-transitions sessions from `scheduled` to `in_review` wh
 
 ## Technology stack
 
-| Layer | Technology |
-|---|---|
-| Frontend | Next.js 14 (App Router), React Query, shadcn/ui, Tailwind CSS, Zod |
-| Backend | Spring Boot 3, Spring Security, Spring Data JPA, Flyway |
-| Database | PostgreSQL 16 (AWS RDS Multi-AZ) |
-| Cache | Redis (AWS ElastiCache) |
-| Messaging | Apache Kafka (AWS MSK) |
-| Infrastructure | AWS ECS Fargate, ALB, ACM, ECR, Secrets Manager, Route 53 |
-| IaC | Terraform |
-| CI/CD | GitHub Actions |
-| Observability | CloudWatch Logs, CloudWatch Metrics (Micrometer + EMF), AWS X-Ray, CloudWatch RUM |
+| Layer          | Technology                                                                        |
+|----------------|-----------------------------------------------------------------------------------|
+| Frontend       | Next.js 14 (App Router), React Query, shadcn/ui, Tailwind CSS, Zod                |
+| Backend        | Spring Boot 3, Spring Security, Spring Data JPA, Flyway                           |
+| Database       | PostgreSQL 16 (AWS RDS Multi-AZ)                                                  |
+| Cache          | Redis (AWS ElastiCache)                                                           |
+| Messaging      | Apache Kafka (AWS MSK)                                                            |
+| Infrastructure | AWS ECS Fargate, ALB, ACM, ECR, Secrets Manager, Route 53                         |
+| IaC            | Terraform                                                                         |
+| CI/CD          | GitHub Actions                                                                    |
+| Observability  | CloudWatch Logs, CloudWatch Metrics (Micrometer + EMF), AWS X-Ray, CloudWatch RUM |
 
 ## Security model
 
@@ -104,12 +107,12 @@ Background job that auto-transitions sessions from `scheduled` to `in_review` wh
 
 ## Caching strategy
 
-| Cached entity | TTL | Invalidation trigger |
-|---|---|---|
-| Session list per process | 5 min | Session create / update |
+| Cached entity            | TTL    | Invalidation trigger    |
+|--------------------------|--------|-------------------------|
+| Session list per process | 5 min  | Session create / update |
 | Question set per session | 10 min | SESSION_QUESTION change |
-| User role by user ID | 15 min | User role update |
-| End client list | 30 min | Client create / update |
+| User role by user ID     | 15 min | User role update        |
+| End client list          | 30 min | Client create / update  |
 
 ## Scalability
 
