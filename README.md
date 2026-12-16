@@ -1,5 +1,8 @@
 # interview management system
 
+[![web](https://img.shields.io/website?url=https%3A%2F%2Fims-domain%2Fapi%2Fhealth&label=web&up_message=up&down_message=down)](https://ims-domain/api/health)
+[![api](https://img.shields.io/website?url=https%3A%2F%2Fims-domain%2Fapi%2Fhealth%2Fservices&label=api&up_message=up&down_message=down)](https://ims-domain/api/health/services)
+
 ## Overview
 
 Interview platform for a job training and placement company. Manages the full lifecycle of candidate interview processes — from session scheduling through multi-round progression, question bank management, supporter feedback, and admin reporting.

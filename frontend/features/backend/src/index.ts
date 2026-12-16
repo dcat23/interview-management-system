@@ -46,6 +46,7 @@ export * from './lib/types/api-key';
 export * from './lib/types/candidate';
 export * from './lib/types/client';
 export * from './lib/types/feedback';
+export * from './lib/types/health';
 export * from './lib/types/me';
 export * from './lib/types/process';
 export * from './lib/types/question';

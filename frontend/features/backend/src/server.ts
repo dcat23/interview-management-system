@@ -4,6 +4,7 @@ export * from './lib/actions/api-key';
 export * from './lib/actions/candidate';
 export * from './lib/actions/client';
 export * from './lib/actions/feedback';
+export * from './lib/actions/health';
 export * from './lib/actions/me';
 export * from './lib/actions/process';
 export * from './lib/actions/question';
