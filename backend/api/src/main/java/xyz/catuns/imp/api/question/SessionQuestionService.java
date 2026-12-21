@@ -24,6 +24,7 @@ import xyz.catuns.imp.api.question.entity.SessionQuestion;
 import xyz.catuns.imp.api.question.mapper.QuestionMapper;
 import xyz.catuns.imp.api.question.repository.QuestionRepository;
 import xyz.catuns.imp.api.question.repository.SessionQuestionRepository;
+import xyz.catuns.imp.api.questionbank.dto.BankQuestion;
 import xyz.catuns.imp.api.session.repository.InterviewSessionRepository;
 import xyz.catuns.imp.api.user.entity.User;
 import xyz.catuns.imp.api.user.repository.UserRepository;
@@ -48,6 +49,7 @@ public class SessionQuestionService {
     private final ClientRepository clientRepository;
     private final UserRepository userRepository;
     private final QuestionMapper questionMapper;
+    private final BankQuestionService bank;
 
     // Self-injection via @Lazy so @Transactional(REQUIRES_NEW) on createAndLinkItem is honoured
     // when called from within this class, matching the pattern in ScheduleImportService.
@@ -64,6 +66,12 @@ public class SessionQuestionService {
         sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new NotFoundException("Session not found"));
         List<SessionQuestion> links = sessionQuestionRepository.findBySessionIdOrderByDisplayOrder(sessionId);
+        if (bank.enabled()) {
+            Map<UUID, BankQuestion> fromBank = bank.byId(links.stream().map(SessionQuestion::getQuestionId).toList());
+            return new ArrayList<>(links.stream()
+                    .map(sq -> toResponse(sq, fromBank.get(sq.getQuestionId())))
+                    .toList());
+        }
         Map<UUID, Question> questions = questionRepository
                 .findAllById(links.stream().map(SessionQuestion::getQuestionId).toList())
                 .stream().collect(Collectors.toMap(Question::getId, Function.identity()));
@@ -83,6 +91,10 @@ public class SessionQuestionService {
     public SessionQuestionResponse link(UUID sessionId, LinkQuestionRequest request) {
         sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new NotFoundException("Session not found"));
+        if (bank.enabled()) {
+            BankQuestion question = bank.requireActive(request.questionId());
+            return toResponse(saveLink(sessionId, question.id(), request.displayOrder(), request.notes()), question);
+        }
         Question question = questionRepository.findById(request.questionId())
                 .filter(Question::isActive)
                 .orElseThrow(() -> new NotFoundException("Question not found or inactive"));
@@ -139,6 +151,13 @@ public class SessionQuestionService {
     public ItemWriteResult createAndLinkItem(UUID sessionId, CreateSessionQuestionItem item, UUID actorId) {
         clientRepository.findById(item.clientId())
                 .orElseThrow(() -> new NotFoundException("Client not found: " + item.clientId()));
+        if (bank.enabled()) {
+            // The bank creates the question as the caller: it refuses callers without an editor
+            // role there (supporters and AI agents), whose additions wait for question proposals.
+            UUID questionId = bank.createForSession(item.body(), item.topic());
+            return new ItemWriteResult(questionId,
+                    saveLink(sessionId, questionId, item.displayOrder(), item.notes()).getId());
+        }
 
         Question question = questionMapper.toEntity(
                 new CreateQuestionRequest(item.clientId(), item.topic(), item.round(), item.body()));
@@ -185,6 +204,26 @@ public class SessionQuestionService {
         return sessionRepository.findById(sessionId)
                 .map(s -> userId.equals(s.getSupporterId()))
                 .orElse(false);
+    }
+
+    private SessionQuestion saveLink(UUID sessionId, UUID questionId, Integer displayOrder, String notes) {
+        if (sessionQuestionRepository.existsBySessionIdAndQuestionId(sessionId, questionId)) {
+            throw new ConflictException("Question already linked to this session");
+        }
+        SessionQuestion sq = new SessionQuestion();
+        sq.setSessionId(sessionId);
+        sq.setQuestionId(questionId);
+        sq.setDisplayOrder(displayOrder != null ? displayOrder : 0);
+        sq.setNotes(notes);
+        return sessionQuestionRepository.save(sq);
+    }
+
+    private SessionQuestionResponse toResponse(SessionQuestion sq, BankQuestion question) {
+        return new SessionQuestionResponse(
+                sq.getId(), sq.getSessionId(), sq.getQuestionId(),
+                sq.getDisplayOrder(), sq.getNotes(), sq.getCreatedAt(),
+                question != null ? BankQuestionService.topic(question.tags()) : null,
+                question != null ? question.body() : null);
     }
 
     private SessionQuestionResponse toResponse(SessionQuestion sq, Question question) {

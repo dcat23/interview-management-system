@@ -2,7 +2,6 @@ package xyz.catuns.imp.api.question;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -36,9 +35,13 @@ public class QuestionService {
     private final ClientRepository clientRepository;
     private final UserRepository userRepository;
     private final QuestionMapper questionMapper;
+    private final BankQuestionService bank;
 
     @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
     public Page<QuestionResponse> list(UUID clientId, String topic, Pageable pageable) {
+        if (bank.enabled()) {
+            return bank.list(clientId, topic, null, pageable);
+        }
         Specification<Question> spec = (root, query, cb) -> cb.isTrue(root.get("active"));
         if (clientId != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("clientId"), clientId));
@@ -52,6 +55,9 @@ public class QuestionService {
 
     @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
     public QuestionResponse getById(UUID id) {
+        if (bank.enabled()) {
+            return bank.get(id);
+        }
         return questionRepository.findById(id)
                 .map(questionMapper::toResponse)
                 .orElseThrow(() -> new NotFoundException("Question not found"));
@@ -62,6 +68,9 @@ public class QuestionService {
     public QuestionResponse create(CreateQuestionRequest request, Authentication authentication) {
         clientRepository.findById(request.clientId())
                 .orElseThrow(() -> new NotFoundException("Client not found"));
+        if (bank.enabled()) {
+            return bank.create(request);
+        }
         UUID actorId = resolveUserId(authentication.getName());
 
         Question question = questionMapper.toEntity(request);
@@ -73,6 +82,9 @@ public class QuestionService {
     @Transactional
     @CacheEvict(value = CacheConfig.QUESTIONS_BY_SESSION, allEntries = true)
     public QuestionResponse update(UUID id, UpdateQuestionRequest request, Authentication authentication) {
+        if (bank.enabled()) {
+            return bank.update(id, request);
+        }
         Question question = questionRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Question not found"));
         UUID actorId = resolveUserId(authentication.getName());
@@ -96,17 +108,14 @@ public class QuestionService {
     @Transactional
     @CacheEvict(value = CacheConfig.QUESTIONS_BY_SESSION, allEntries = true)
     public void softDelete(UUID id) {
+        if (bank.enabled()) {
+            bank.retire(id);
+            return;
+        }
         Question question = questionRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Question not found"));
         question.setActive(false);
         questionRepository.save(question);
-    }
-
-    @Cacheable(value = CacheConfig.QUESTIONS_BY_SESSION, key = "#questionId")
-    public QuestionResponse getCachedById(UUID questionId) {
-        return questionRepository.findById(questionId)
-                .map(questionMapper::toResponse)
-                .orElseThrow(() -> new NotFoundException("Question not found"));
     }
 
     private UUID resolveUserId(String email) {

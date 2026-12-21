@@ -20,9 +20,13 @@ public class QuestionSearchService {
 
     private final QuestionRepository questionRepository;
     private final QuestionMapper questionMapper;
+    private final BankQuestionService bank;
 
     @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
     public Page<QuestionResponse> search(String q, UUID clientId, Pageable pageable) {
+        if (bank.enabled()) {
+            return bank.list(clientId, null, q, pageable);
+        }
         // Ranking (ts_rank) replaces whatever ordering the caller asked for,
         // so drop any incoming Sort before it's appended to the native query.
         Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
