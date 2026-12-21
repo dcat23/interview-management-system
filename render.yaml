@@ -68,5 +68,9 @@ services:
       - key: KAFKA_REPLICAS
         value: "2"
 
+      # PEM of the RSA key IMS signs user tokens with (published at /.well-known/jwks.json).
+      - key: JWT_PRIVATE_KEY
+        sync: false
+      # Only verifies API-key bearer tokens issued before jwt 2.x; drop once they have expired.
       - key: JWT_SECRET
         sync: false

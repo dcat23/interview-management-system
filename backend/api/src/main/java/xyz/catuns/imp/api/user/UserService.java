@@ -50,7 +50,7 @@ public class UserService implements UserDetailsService {
 
     @PreAuthorize("hasRole('ADMIN')")
     public Page<UserResponse> list(UserRole role, Boolean isActive, Pageable pageable) {
-        Specification<User> spec = Specification.where(null);
+        Specification<User> spec = Specification.unrestricted();
         if (role != null) {
             spec = spec.and((root, query, cb) -> cb.equal(root.get("role"), role));
         }

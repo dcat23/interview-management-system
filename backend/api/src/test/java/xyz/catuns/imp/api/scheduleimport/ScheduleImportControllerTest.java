@@ -1,12 +1,12 @@
 package xyz.catuns.imp.api.scheduleimport;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -75,7 +75,7 @@ class ScheduleImportControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest(email, password))))
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("accessToken").asText();
+        return objectMapper.readTree(response).get("accessToken").asString();
     }
 
     private JsonNode importCsv(String csv) throws Exception {
@@ -99,9 +99,9 @@ class ScheduleImportControllerTest {
                 + "Import Test Corp,Round 1,Scheduled\n";
 
         JsonNode result = importCsv(csv).get("results").get(0);
-        assertThat(result.get("outcome").asText()).isEqualTo("IMPORTED");
+        assertThat(result.get("outcome").asString()).isEqualTo("IMPORTED");
 
-        UUID processId = UUID.fromString(result.get("processId").asText());
+        UUID processId = UUID.fromString(result.get("processId").asString());
         InterviewProcess process = processRepository.findById(processId).orElseThrow();
 
         Instant expectedScheduledAt = ScheduleDateTimeParser.parse("01-Dec-26", "10:00 AM EST");
@@ -118,7 +118,7 @@ class ScheduleImportControllerTest {
                 + "Import Candidate Two,Import Lead Two,Java,15-Dec-26,10:00 AM EST,1 Hour,Video,"
                 + "Import Test Corp,Round 2,Scheduled\n";
         JsonNode round2Result = importCsv(round2Csv).get("results").get(0);
-        UUID processId = UUID.fromString(round2Result.get("processId").asText());
+        UUID processId = UUID.fromString(round2Result.get("processId").asString());
 
         Instant round2ScheduledAt = ScheduleDateTimeParser.parse("15-Dec-26", "10:00 AM EST");
         assertThat(processRepository.findById(processId).orElseThrow().getStartedAt())
@@ -151,7 +151,7 @@ class ScheduleImportControllerTest {
                 + "Import Candidate Three,Import Lead Three,Java,10-Dec-26,10:00 AM EST,1 Hour,Video,"
                 + "Import Test Corp,Round 1,Scheduled\n";
         JsonNode result = importCsv(csv).get("results").get(0);
-        UUID processId = UUID.fromString(result.get("processId").asText());
+        UUID processId = UUID.fromString(result.get("processId").asString());
 
         // Re-importing the same round with an earlier date still moves scheduledAt/startedAt,
         // but the outcome is UNCHANGED since the status itself didn't change (still Scheduled).
@@ -159,7 +159,7 @@ class ScheduleImportControllerTest {
                 + "Import Candidate Three,Import Lead Three,Java,05-Dec-26,10:00 AM EST,1 Hour,Video,"
                 + "Import Test Corp,Round 1,Scheduled\n";
         JsonNode rescheduledResult = importCsv(rescheduledCsv).get("results").get(0);
-        assertThat(rescheduledResult.get("outcome").asText()).isEqualTo("UNCHANGED");
+        assertThat(rescheduledResult.get("outcome").asString()).isEqualTo("UNCHANGED");
 
         Instant expectedScheduledAt = ScheduleDateTimeParser.parse("05-Dec-26", "10:00 AM EST");
         assertThat(processRepository.findById(processId).orElseThrow().getStartedAt())

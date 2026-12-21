@@ -188,9 +188,11 @@ public class SessionStatusTransitionService {
     }
 
     private UserRole resolveRole(Authentication authentication) {
+        // Roles only: Spring Security 7 also grants factor authorities such as FACTOR_BEARER.
         return authentication.getAuthorities().stream()
-                .map(a -> a.getAuthority().replace("ROLE_", ""))
-                .map(UserRole::valueOf)
+                .map(a -> a.getAuthority())
+                .filter(a -> a.startsWith("ROLE_"))
+                .map(a -> UserRole.valueOf(a.substring("ROLE_".length())))
                 .findFirst()
                 .orElseThrow(() -> new AccessDeniedException("No role assigned"));
     }

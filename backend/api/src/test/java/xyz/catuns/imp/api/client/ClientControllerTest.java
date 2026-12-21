@@ -1,12 +1,12 @@
 package xyz.catuns.imp.api.client;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -98,7 +98,7 @@ class ClientControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest(email, password))))
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("accessToken").asText();
+        return objectMapper.readTree(response).get("accessToken").asString();
     }
 
     @Nested
@@ -143,9 +143,9 @@ class ClientControllerTest {
                     .andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsString();
 
-            com.fasterxml.jackson.databind.JsonNode data = objectMapper.readTree(response).get("data");
+            tools.jackson.databind.JsonNode data = objectMapper.readTree(response).get("data");
             java.util.List<String> names = new java.util.ArrayList<>();
-            data.forEach(node -> names.add(node.get("name").asText()));
+            data.forEach(node -> names.add(node.get("name").asString()));
 
             org.assertj.core.api.Assertions.assertThat(names)
                     .containsExactly("Sort-Fixture-A Corp", "Sort-Fixture-B Corp");

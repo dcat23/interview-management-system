@@ -35,6 +35,7 @@ terraform init -backend-config=backend.hcl
 terraform apply
 
 # 3. Secret values: DATABASE_PASSWORD / REDIS_PASSWORD / JWT_SECRET from env or ../../.env,
+#    JWT_PRIVATE_KEY (PEM) exported: JWT_PRIVATE_KEY="$(cat ims-jwt.pem)",
 #    Aiven certs from ../kafka/aiven/
 ./set-secrets.sh <project-id>
 

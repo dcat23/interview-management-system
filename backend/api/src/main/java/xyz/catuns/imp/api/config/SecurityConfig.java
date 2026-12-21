@@ -1,41 +1,78 @@
 package xyz.catuns.imp.api.config;
 
-import org.springframework.beans.factory.annotation.Qualifier;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.config.EnableJpaAuditing;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.web.DefaultSecurityFilterChain;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.factory.PasswordEncoderFactories;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.util.StringUtils;
 import xyz.catuns.imp.api.apikey.ApiKeyAuthFilter;
 import xyz.catuns.imp.api.apikey.ApiKeyTokenProvider;
 import xyz.catuns.imp.api.apikey.repository.ApiKeyRepository;
-import xyz.catuns.imp.api.auth.BlocklistAwareTokenProvider;
+import xyz.catuns.imp.api.auth.RedisRevokedTokens;
+import xyz.catuns.imp.api.auth.UserIdClaim;
 import xyz.catuns.imp.api.user.repository.UserRepository;
-import xyz.catuns.spring.jwt.autoconfigure.properties.JwtProperties;
+import xyz.catuns.spring.jwt.autoconfigure.properties.JwtSecurityProperties;
+import xyz.catuns.spring.jwt.core.key.JwtKeys;
 import xyz.catuns.spring.jwt.security.OrderedSecurityFilterChain;
-import xyz.catuns.spring.jwt.security.configurer.JwtExceptionHandlingConfigurer;
-import xyz.catuns.spring.jwt.security.configurer.JwtFilterConfigurer;
 import xyz.catuns.spring.jwt.security.configurer.JwtSecurityConfigurer;
-import xyz.catuns.spring.jwt.security.filter.JwtTokenValidatorFilter;
-import xyz.catuns.spring.jwt.security.properties.JwtSecurityProperties;
+import xyz.catuns.spring.jwt.security.configurer.JwtSecurityExtension;
 
+/**
+ * Security on jwt starter 2.x. The starter's configurer builds the filter chain: IMS-issued user tokens
+ * (self-trust, issuer {@code jwt.issuer}), the {@code jwt.security.public-paths}, CORS, the 401
+ * and 403 ProblemDetail responses, and {@code /.well-known/jwks.json}. This adds IMS's own parts:
+ * <ul>
+ *   <li>users from {@code UserService} (a UserDetailsService) with the delegating password
+ *       encoder the 1.x starter used, so stored {@code {bcrypt}} hashes keep verifying;</li>
+ *   <li>logged-out tokens, checked by the starter through {@link RedisRevokedTokens};</li>
+ *   <li>the {@code uid} claim on user tokens ({@link UserIdClaim});</li>
+ *   <li>{@link ApiKeyAuthFilter} and {@link RequestLoggingFilter}, added to the starter's chain by
+ *       a {@link JwtSecurityExtension}.</li>
+ * </ul>
+ */
 @Configuration
 @EnableMethodSecurity
 @EnableJpaAuditing
 class SecurityConfig {
 
+    /**
+     * The starter's default chain, declared here because the starter's own backs off: with the
+     * actuator on the classpath, Spring Boot 4 registers {@code managementSecurityFilterChain}
+     * first, and the starter's chain is {@code @ConditionalOnMissingBean(SecurityFilterChain)}.
+     */
     @Bean
-    BlocklistAwareTokenProvider blocklistAwareTokenProvider(JwtProperties jwtProperties,
-                                                            StringRedisTemplate redis) {
-        return new BlocklistAwareTokenProvider(jwtProperties, redis);
+    SecurityFilterChain jwtSecurityFilterChain(HttpSecurity http, JwtSecurityProperties properties) throws Exception {
+        JwtSecurityConfigurer jwt = JwtSecurityConfigurer.jwt();
+        if (!properties.cors().enabled()) {
+            jwt.withoutCors();
+        }
+        http.with(jwt, Customizer.withDefaults());
+        http.authorizeHttpRequests(auth -> {
+            if (!properties.publicPaths().isEmpty()) {
+                auth.requestMatchers(properties.publicPaths().toArray(String[]::new)).permitAll();
+            }
+            auth.anyRequest().authenticated();
+        });
+        return new OrderedSecurityFilterChain(http.build(), properties.chain().order());
+    }
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return PasswordEncoderFactories.createDelegatingPasswordEncoder();
     }
 
     @Bean
@@ -44,85 +81,47 @@ class SecurityConfig {
     }
 
     @Bean
-    ApiKeyTokenProvider apiKeyTokenProvider(JwtProperties jwtProperties, ApiKeyRepository apiKeyRepository) {
-        return new ApiKeyTokenProvider(jwtProperties, apiKeyRepository);
+    RedisRevokedTokens revokedTokens(StringRedisTemplate redis) {
+        return new RedisRevokedTokens(redis);
     }
 
     @Bean
-    ApiKeyAuthFilter apiKeyAuthFilter(ApiKeyRepository apiKeyRepository, ApiKeyTokenProvider apiKeyTokenProvider,
-                                       UserRepository userRepository) {
-        return new ApiKeyAuthFilter(apiKeyRepository, apiKeyTokenProvider, userRepository);
+    UserIdClaim userIdClaim() {
+        return new UserIdClaim();
     }
 
     @Bean
-    RequestLoggingFilter requestLoggingFilter() {
-        return new RequestLoggingFilter();
+    ApiKeyTokenProvider apiKeyTokenProvider(JwtKeys jwtKeys, @Value("${jwt.issuer}") String issuer,
+                                            @Value("${ims.api-keys.legacy-secret:}") String legacySecret,
+                                            ApiKeyRepository apiKeyRepository) {
+        JwtKeys legacy = StringUtils.hasText(legacySecret) ? JwtKeys.secret(legacySecret, null) : null;
+        return new ApiKeyTokenProvider(jwtKeys, issuer, apiKeyRepository, legacy);
     }
 
     /**
-     * jwt-spring-boot-starter's own SecurityFilterChain bean (JwtSecurityAutoConfiguration) is
-     * {@code @ConditionalOnMissingBean(name = "jwtSecurityFilterChain")} — its documented extension
-     * point for composing a custom chain. This bean takes over under that same name so
-     * {@link ApiKeyAuthFilter} can run in the same chain as the JWT validator, ahead of it: when
-     * X-API-Key is present it sets the Authentication (ROLE_AI_AGENT), and
-     * JwtTokenValidatorFilter's own shouldNotFilter() then skips, leaving JWT Bearer auth unaffected.
-     * Everything else below is an unmodified copy of the starter's default bean.
+     * Adds IMS's filters to the starter's chain. They are made here, not as beans: a Filter bean
+     * would also be registered with the servlet container and run outside the security chain.
      */
-    @Bean(name = "jwtSecurityFilterChain")
-    SecurityFilterChain jwtSecurityFilterChain(
-            HttpSecurity http,
-            ApiKeyAuthFilter apiKeyAuthFilter,
-            RequestLoggingFilter requestLoggingFilter,
-            JwtFilterConfigurer filterConfigurer,
-            JwtExceptionHandlingConfigurer exceptionConfigurer,
-            JwtSecurityConfigurer jwtSecurityConfigurer,
-            JwtSecurityProperties properties,
-            @Qualifier("corsConfigurationSource") CorsConfigurationSource corsConfigurationSource
-    ) throws Exception {
+    @Bean
+    JwtSecurityExtension imsFilters(ApiKeyRepository apiKeyRepository, ApiKeyTokenProvider apiKeyTokenProvider,
+                                    UserRepository userRepository) {
+        return (http, entryPoint) -> {
+            ApiKeyAuthFilter apiKeyAuthFilter = new ApiKeyAuthFilter(apiKeyRepository, apiKeyTokenProvider, userRepository);
+            apiKeyAuthFilter.setAuthenticationEntryPoint(entryPoint);
+            http.addFilterBefore(apiKeyAuthFilter, BearerTokenAuthenticationFilter.class);
+            // Logs every request, including ones rejected before authentication.
+            http.addFilterBefore(new RequestLoggingFilter(), ApiKeyAuthFilter.class);
+        };
+    }
 
-        http.with(jwtSecurityConfigurer, jwt -> {
-            jwt.exceptionConfigurer(() -> exceptionConfigurer);
-            jwt.filterConfigurer(() -> filterConfigurer);
-
-            if (!properties.getFilter().isValidator()) {
-                jwt.disableValidator();
-            }
-            if (!properties.getFilter().isGenerator()) {
-                jwt.disableGenerator();
-            }
-            if (!properties.getFilter().isExceptionHandler()) {
-                jwt.disableExceptionHandler();
-            }
-        });
-
-        if (properties.getCors().isEnabled()) {
-            http.cors(cors -> cors
-                    .configurationSource(corsConfigurationSource));
-        } else {
-            http.cors(AbstractHttpConfigurer::disable);
-        }
-
-        http.csrf(AbstractHttpConfigurer::disable);
-
-        http.authorizeHttpRequests(auth -> {
-            String[] publicPaths = properties.getPublicPaths();
-            if (publicPaths.length > 0) {
-                auth.requestMatchers(publicPaths).permitAll();
-            }
-            auth.anyRequest().authenticated();
-        });
-
-        // ApiKeyAuthFilter must be registered (and so have a known position in Spring
-        // Security's FilterComparator) before requestLoggingFilter can be positioned
-        // relative to it below — addFilterBefore(x, ApiKeyAuthFilter.class) throws if
-        // ApiKeyAuthFilter isn't already registered.
-        http.addFilterBefore(apiKeyAuthFilter, UsernamePasswordAuthenticationFilter.class);
-        // Logs every request, including ones rejected before authentication — must run
-        // earlier in the chain than ApiKeyAuthFilter, not just before UsernamePasswordAuthenticationFilter.
-        http.addFilterBefore(requestLoggingFilter, ApiKeyAuthFilter.class);
-
-        DefaultSecurityFilterChain chain = http.build();
-        int order = properties.getFilter().getOrder();
-        return new OrderedSecurityFilterChain(chain, order);
+    /**
+     * The starter's resolver, except that a request {@link ApiKeyAuthFilter} has already
+     * authenticated (an API-key bearer JWT) is not checked again as a user token.
+     */
+    @Bean
+    BearerTokenResolver bearerTokenResolver() {
+        DefaultBearerTokenResolver delegate = new DefaultBearerTokenResolver();
+        return (HttpServletRequest request) ->
+                SecurityContextHolder.getContext().getAuthentication() != null ? null : delegate.resolve(request);
     }
 }

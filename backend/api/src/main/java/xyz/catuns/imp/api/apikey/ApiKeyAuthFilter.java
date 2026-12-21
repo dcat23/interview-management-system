@@ -8,15 +8,16 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
 import xyz.catuns.imp.api.apikey.entity.ApiKey;
 import xyz.catuns.imp.api.apikey.repository.ApiKeyRepository;
 import xyz.catuns.imp.api.user.entity.User;
 import xyz.catuns.imp.api.user.repository.UserRepository;
-import xyz.catuns.spring.jwt.core.exception.TokenValidationException;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -41,13 +42,13 @@ import java.util.List;
  * {@code JwtTokenValidatorFilter} gets the next look, so a genuine human JWT on that same header
  * still authenticates normally.
  * <p>
- * Positioned before {@code JwtTokenValidatorFilter} in the security chain: once this filter sets an
- * Authentication, the JWT filter's own {@code shouldNotFilter} check causes it to skip.
+ * Positioned before the starter's {@code BearerTokenAuthenticationFilter} (see SecurityConfig):
+ * once this filter sets an Authentication, IMS's bearer token resolver returns no token, so the
+ * user-token check skips.
  * <p>
- * An invalid, revoked, or expired {@code X-API-Key} throws {@link BadCredentialsException} (an
- * {@link org.springframework.security.core.AuthenticationException}), which the JWT starter's
- * {@code JwtExceptionHandlerFilter} catches and resolves to the same 401 ProblemDetail shape used
- * for JWT authentication failures.
+ * An invalid, revoked, or expired key is a {@link BadCredentialsException}. With an entry point
+ * set (as SecurityConfig does), it becomes the starter's 401 ProblemDetail, the same shape as
+ * a bad user token; without one it is thrown.
  */
 @RequiredArgsConstructor
 public class ApiKeyAuthFilter extends OncePerRequestFilter {
@@ -61,6 +62,11 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     private final ApiKeyRepository apiKeyRepository;
     private final ApiKeyTokenProvider apiKeyTokenProvider;
     private final UserRepository userRepository;
+    private AuthenticationEntryPoint authenticationEntryPoint;
+
+    public void setAuthenticationEntryPoint(AuthenticationEntryPoint authenticationEntryPoint) {
+        this.authenticationEntryPoint = authenticationEntryPoint;
+    }
 
     @Override
     protected void doFilterInternal(
@@ -69,14 +75,31 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             @NonNull FilterChain filterChain
     ) throws ServletException, IOException {
 
-        ApiKey apiKey = resolveApiKey(request);
+        ApiKey apiKey;
+        try {
+            apiKey = resolveApiKey(request);
+        } catch (AuthenticationException e) {
+            if (authenticationEntryPoint == null) {
+                throw e;
+            }
+            SecurityContextHolder.clearContext();
+            authenticationEntryPoint.commence(request, response, e);
+            return;
+        }
         if (apiKey == null) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        User owner = userRepository.findById(apiKey.getOwnerId())
-                .orElseThrow(() -> new BadCredentialsException("API key owner not found"));
+        User owner = userRepository.findById(apiKey.getOwnerId()).orElse(null);
+        if (owner == null) {
+            BadCredentialsException e = new BadCredentialsException("API key owner not found");
+            if (authenticationEntryPoint == null) {
+                throw e;
+            }
+            authenticationEntryPoint.commence(request, response, e);
+            return;
+        }
 
         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                 owner.getEmail(), null, List.of(new SimpleGrantedAuthority(AI_AGENT_AUTHORITY)));
@@ -90,9 +113,9 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
 
     /**
      * {@code X-API-Key}, if present, is authoritative and validated strictly. Otherwise, an
-     * {@code Authorization: Bearer} token is tried as an API-key JWT — but only a {@code null}
-     * return (not an exception) signals "not ours," so the request falls through to the JWT
-     * filter instead of being rejected outright.
+     * {@code Authorization: Bearer} token is tried as an API-key JWT: {@code null} means "not
+     * ours," so the request falls through to the user-token check; an API-key JWT whose key is
+     * unknown, revoked or expired is rejected.
      */
     private ApiKey resolveApiKey(HttpServletRequest request) {
         String rawKey = request.getHeader(API_KEY_HEADER);
@@ -102,11 +125,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
 
         String authorization = request.getHeader(AUTHORIZATION_HEADER);
         if (StringUtils.hasText(authorization) && authorization.startsWith(BEARER_PREFIX)) {
-            try {
-                return apiKeyTokenProvider.validate(authorization.substring(BEARER_PREFIX.length()));
-            } catch (TokenValidationException e) {
-                return null;
-            }
+            return apiKeyTokenProvider.validate(authorization.substring(BEARER_PREFIX.length()));
         }
         return null;
     }
@@ -127,7 +146,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     }
 
     /**
-     * Skip if authentication is already present (mirrors JwtTokenValidatorFilter's own guard).
+     * Skip if authentication is already present.
      */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {

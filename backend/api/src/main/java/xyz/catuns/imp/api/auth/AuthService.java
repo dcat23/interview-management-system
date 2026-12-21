@@ -20,7 +20,12 @@ import xyz.catuns.imp.api.user.entity.User;
 import xyz.catuns.imp.api.user.repository.UserRepository;
 import xyz.catuns.spring.base.exception.controller.ConflictException;
 import xyz.catuns.spring.base.exception.controller.UnauthorizedException;
-import xyz.catuns.spring.jwt.core.model.JwtToken;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
+import xyz.catuns.spring.jwt.core.key.JwtKeys;
+import xyz.catuns.spring.jwt.core.token.JwtToken;
+import xyz.catuns.spring.jwt.core.token.TokenIssuer;
 
 import java.time.Duration;
 import java.util.UUID;
@@ -33,7 +38,9 @@ public class AuthService {
     static final Duration REFRESH_TTL = Duration.ofDays(7);
 
     private final AuthenticationManager authenticationManager;
-    private final BlocklistAwareTokenProvider tokenProvider;
+    private final TokenIssuer tokenIssuer;
+    private final JwtKeys jwtKeys;
+    private final RedisRevokedTokens revokedTokens;
     private final StringRedisTemplate redis;
     private final UserRepository userRepository;
     private final MeterRegistry meterRegistry;
@@ -52,16 +59,21 @@ public class AuthService {
             throw e;
         }
 
-        JwtToken accessToken = tokenProvider.generate(authentication);
+        // The token carries the user's roles only. Spring Security 7 also grants a password
+        // login FACTOR_PASSWORD, which a refreshed token could not repeat.
+        User user = (User) authentication.getPrincipal();
+        Authentication userAuthentication =
+                UsernamePasswordAuthenticationToken.authenticated(user, null, user.getAuthorities());
+        JwtToken accessToken = tokenIssuer.issue(userAuthentication);
         String refreshToken = UUID.randomUUID().toString();
         redis.opsForValue().set(REFRESH_PREFIX + refreshToken, request.email(), REFRESH_TTL);
 
-        String role = AuthorityUtils.authorityListToSet(authentication.getAuthorities())
+        String role = AuthorityUtils.authorityListToSet(user.getAuthorities())
                 .stream().findFirst()
                 .map(r -> r.replace("ROLE_", "").toLowerCase())
                 .orElse("");
 
-        long expiration = accessToken.expiration().toEpochMilli();
+        long expiration = accessToken.expiresAt().toEpochMilli();
 
         return new LoginResponse(accessToken.value(), refreshToken, role, expiration);
     }
@@ -76,21 +88,34 @@ public class AuthService {
                 .orElseThrow(() -> new UnauthorizedException("User not found"));
 
         Authentication auth = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
-        JwtToken newAccessToken = tokenProvider.generate(auth);
+        JwtToken newAccessToken = tokenIssuer.issue(auth);
 
         // rotate refresh token
         redis.delete(REFRESH_PREFIX + request.refreshToken());
         String newRefreshToken = UUID.randomUUID().toString();
         redis.opsForValue().set(REFRESH_PREFIX + newRefreshToken, email, REFRESH_TTL);
 
-        long expiration = newAccessToken.expiration().toEpochMilli();
+        long expiration = newAccessToken.expiresAt().toEpochMilli();
         return new RefreshResponse(newAccessToken.value(), newRefreshToken, expiration);
     }
 
     public void logout(String accessToken, String refreshToken) {
-        tokenProvider.block(accessToken);
+        revoke(accessToken);
         if (refreshToken != null && !refreshToken.isBlank()) {
             redis.delete(REFRESH_PREFIX + refreshToken);
+        }
+    }
+
+    /** Revokes an access token this service issued; an invalid or expired one needs nothing. */
+    private void revoke(String accessToken) {
+        try {
+            JwtDecoder decoder = jwtKeys.decoder();
+            Jwt jwt = decoder.decode(accessToken);
+            if (jwt.getId() != null && jwt.getExpiresAt() != null) {
+                revokedTokens.revoke(jwt.getId(), jwt.getExpiresAt());
+            }
+        } catch (JwtException ignored) {
+            // not ours, or already expired: nothing to revoke
         }
     }
 

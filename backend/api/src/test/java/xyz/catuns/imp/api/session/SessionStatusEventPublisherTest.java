@@ -1,7 +1,7 @@
 package xyz.catuns.imp.api.session;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.apache.kafka.clients.consumer.Consumer;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -12,11 +12,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
-import org.springframework.boot.autoconfigure.kafka.KafkaConnectionDetails;
+import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.test.utils.KafkaTestUtils;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -110,12 +110,12 @@ class SessionStatusEventPublisherTest {
 
         JsonNode event = objectMapper.readTree(payload);
 
-        assertThat(event.get("sessionId").asText()).isEqualTo(session.getId().toString());
-        assertThat(event.get("processId").asText()).isEqualTo(processId.toString());
-        assertThat(event.get("fromStatus").asText()).isEqualTo("SCHEDULED");
-        assertThat(event.get("toStatus").asText()).isEqualTo("IN_REVIEW");
-        assertThat(event.get("changeSource").asText()).isEqualTo("MANUAL");
-        assertThat(event.get("changedAt").asText()).isNotBlank();
+        assertThat(event.get("sessionId").asString()).isEqualTo(session.getId().toString());
+        assertThat(event.get("processId").asString()).isEqualTo(processId.toString());
+        assertThat(event.get("fromStatus").asString()).isEqualTo("SCHEDULED");
+        assertThat(event.get("toStatus").asString()).isEqualTo("IN_REVIEW");
+        assertThat(event.get("changeSource").asString()).isEqualTo("MANUAL");
+        assertThat(event.get("changedAt").asString()).isNotBlank();
     }
 
     @Test
@@ -154,9 +154,9 @@ class SessionStatusEventPublisherTest {
         JsonNode event = objectMapper.readTree(awaitEventFor(consumer, session.getId()));
         consumer.close();
 
-        assertThat(event.get("changeSource").asText()).isEqualTo("BACKGROUND_JOB");
-        assertThat(event.get("fromStatus").asText()).isEqualTo("SCHEDULED");
-        assertThat(event.get("toStatus").asText()).isEqualTo("IN_REVIEW");
+        assertThat(event.get("changeSource").asString()).isEqualTo("BACKGROUND_JOB");
+        assertThat(event.get("fromStatus").asString()).isEqualTo("SCHEDULED");
+        assertThat(event.get("toStatus").asString()).isEqualTo("IN_REVIEW");
     }
 
     private InterviewSession freshSession() {
@@ -234,6 +234,6 @@ class SessionStatusEventPublisherTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest(email, password))))
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("accessToken").asText();
+        return objectMapper.readTree(response).get("accessToken").asString();
     }
 }

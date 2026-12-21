@@ -2,22 +2,23 @@ package xyz.catuns.imp.api.config.properties;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.boot.context.properties.NestedConfigurationProperty;
-import xyz.catuns.spring.base.properties.KafkaTopicProperties;
-import xyz.catuns.spring.base.properties.OpenApiProperties;
-import xyz.catuns.spring.base.properties.OpenFeignProperties;
 
+/**
+ * {@code app.*} settings. Kafka topics are read with {@code @Value} (see KafkaConfig); base 2.0
+ * dropped the shared Feign, OpenAPI and topic property classes this used to nest.
+ */
 @ConfigurationProperties(prefix = "app")
 @Data
 public class AppProperties {
 
-    @NestedConfigurationProperty
-    private OpenFeignProperties feign = new OpenFeignProperties();
+    private OpenApi openApi = new OpenApi();
 
-    @NestedConfigurationProperty
-    private OpenApiProperties openApi = new OpenApiProperties();
-
-    @NestedConfigurationProperty
-    private KafkaTopicProperties kafka = new KafkaTopicProperties();
-
+    @Data
+    public static class OpenApi {
+        private String title;
+        private String version;
+        private String description;
+        private String url;
+        private String email;
+    }
 }

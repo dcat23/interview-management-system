@@ -41,6 +41,8 @@ SPRING_DATASOURCE_USERNAME=postgres
 SPRING_DATASOURCE_PASSWORD=dev
 SPRING_REDIS_URL=redis://localhost:6379
 KAFKA_BROKERS=localhost:9092
+# Optional: without it the dev profile signs with a key generated at startup.
+# JWT_PRIVATE_KEY="$(cat ims-jwt.pem)"
 JWT_SECRET=local-dev-secret-min-32-chars-long
 AWS_REGION=us-east-1
 SPRING_PROFILES_ACTIVE=dev
@@ -227,8 +229,8 @@ Docker containers not running. Run `docker compose up -d` and wait 10 seconds.
 **`Flyway migration checksum mismatch`**  
 A committed migration file was modified after it ran. Never edit committed migrations. Create a new migration to correct the issue.
 
-**`JWT signature verification failed` on API calls**  
-`JWT_SECRET` mismatch between `.env.local` and the running API. Restart the API after changing env vars.
+**`401` on API calls after restarting the API**  
+Without `JWT_PRIVATE_KEY`, the API signs with a key generated at startup, so tokens from before the restart no longer verify. Log in again, or set `JWT_PRIVATE_KEY`.
 
 **Kafka consumer not receiving messages**  
 Check consumer group offset: `docker exec -it {kafka-container} kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group background-job.status-processor`. If lag is 0, messages were consumed. If the consumer never started, check the background job logs.
