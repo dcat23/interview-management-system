@@ -12,6 +12,13 @@ app:
     title: '@project.name@'
     version: '@project.version@'
 spring:
+  http:
+    serviceclient:
+      # The question bank (see questionbank/QuestionBankClientConfig).
+      question-bank:
+        base-url: ${QUESTION_BANK_URL:http://localhost:8080}
+        connect-timeout: 2s
+        read-timeout: 5s
   threads:
     virtual:
       enabled: true

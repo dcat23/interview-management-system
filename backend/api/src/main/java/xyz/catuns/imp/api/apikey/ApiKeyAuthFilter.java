@@ -101,8 +101,10 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             return;
         }
 
+        // The owner is the principal, so the name is the owner's email and tokens IMS signs for
+        // this caller (to the question bank) carry the owner's user ID.
         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
-                owner.getEmail(), null, List.of(new SimpleGrantedAuthority(AI_AGENT_AUTHORITY)));
+                owner, null, List.of(new SimpleGrantedAuthority(AI_AGENT_AUTHORITY)));
         // Carries the specific ApiKey id (not just the owning user) for RequestLoggingFilter's
         // access log — traceable back to the key that made the call, per docs/observability.md.
         authentication.setDetails(apiKey.getId());

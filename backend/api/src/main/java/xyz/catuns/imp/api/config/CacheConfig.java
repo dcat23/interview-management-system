@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
@@ -55,7 +56,10 @@ public class CacheConfig implements CachingConfigurer {
                 SESSION_ROUNDS,       base.entryTtl(Duration.ofMinutes(30)),
                 PROCESS_TECHNOLOGIES, base.entryTtl(Duration.ofMinutes(30)));
 
-        return RedisCacheManager.builder(connectionFactory)
+        // Spring Data Redis 4 evicts and clears asynchronously by default, so a read right after
+        // a @CacheEvict method could still find the stale entry. Writes finish before returning.
+        RedisCacheWriter writer = RedisCacheWriter.create(connectionFactory, writes -> writes.immediateWrites());
+        return RedisCacheManager.builder(writer)
                 .cacheDefaults(base.entryTtl(Duration.ofHours(1)))
                 .withInitialCacheConfigurations(perCache)
                 .build();
