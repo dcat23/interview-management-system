@@ -1,4 +1,12 @@
-import type { Page, Pageable, ProposalCheck, ProposalStatus, QuestionProposal } from '@feature/base/server';
+import type {
+  BulkApplySummary,
+  BulkCheck,
+  Page,
+  Pageable,
+  ProposalCheck,
+  ProposalStatus,
+  QuestionProposal,
+} from '@feature/base/server';
 import { z } from 'zod';
 
 /**
@@ -65,3 +73,49 @@ export const rejectProposalSchema = z.object({
 });
 export type RejectProposalRequest = z.infer<typeof rejectProposalSchema>;
 export type RejectProposalResponse = QuestionProposal;
+
+/** Most rows in one bulk upload; the backend refuses more. */
+export const BULK_MAX_ROWS = 100;
+
+const bulkRowSchema = z.object({
+  body: z.string(),
+  tags: z.array(z.string()).optional(),
+  notes: z.string().optional(),
+});
+
+/**
+ * [check-bulk-question-proposals]
+ *
+ * POST /question-proposals/bulk/check. The review list: per row, close questions, client-name
+ * hits and the proposed action. Saves nothing.
+ */
+export const checkBulkProposalsSchema = z.object({
+  sessionId: z.string().uuid(),
+  rows: z.array(bulkRowSchema).min(1).max(BULK_MAX_ROWS),
+});
+export type CheckBulkProposalsRequest = z.infer<typeof checkBulkProposalsSchema>;
+export type CheckBulkProposalsResponse = BulkCheck;
+
+/**
+ * [apply-bulk-question-proposals]
+ *
+ * POST /question-proposals/bulk. Each row is sent for review, linked or skipped on its own.
+ */
+export const applyBulkProposalsSchema = z.object({
+  sessionId: z.string().uuid(),
+  rows: z
+    .array(
+      z.object({
+        choice: z.enum(['PROPOSE', 'LINK', 'SKIP']),
+        questionId: z.string().uuid().optional(),
+        body: z.string().optional(),
+        tags: z.array(z.string()).optional(),
+        notes: z.string().optional(),
+        displayOrder: z.number().int().optional(),
+      }),
+    )
+    .min(1)
+    .max(BULK_MAX_ROWS),
+});
+export type ApplyBulkProposalsRequest = z.infer<typeof applyBulkProposalsSchema>;
+export type ApplyBulkProposalsResponse = BulkApplySummary;

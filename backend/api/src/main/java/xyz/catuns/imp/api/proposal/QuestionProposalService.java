@@ -17,6 +17,10 @@ import xyz.catuns.imp.api.client.repository.ClientRepository;
 import xyz.catuns.imp.api.config.CacheConfig;
 import xyz.catuns.imp.api.process.entity.InterviewProcess;
 import xyz.catuns.imp.api.proposal.dto.ApproveProposalRequest;
+import xyz.catuns.imp.api.proposal.dto.BulkCheckRequest;
+import xyz.catuns.imp.api.proposal.dto.BulkCheckResponse;
+import xyz.catuns.imp.api.proposal.dto.BulkCheckRow;
+import xyz.catuns.imp.api.proposal.dto.BulkProposalRow;
 import xyz.catuns.imp.api.proposal.dto.CheckProposalRequest;
 import xyz.catuns.imp.api.proposal.dto.ClientNameHit;
 import xyz.catuns.imp.api.proposal.dto.CreateProposalRequest;
@@ -47,6 +51,8 @@ import xyz.catuns.spring.base.exception.controller.NotFoundException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -88,7 +94,8 @@ public class QuestionProposalService {
     private final BankQuestionService bank;
     private final ClientNameCheck clientNameCheck;
 
-    private static final String PROPOSER = "hasRole('ADMIN') or hasRole('AI_AGENT') " +
+    /** Who may propose for {@code #request.sessionId()}; {@link BulkProposalService} uses it too. */
+    static final String PROPOSER = "hasRole('ADMIN') or hasRole('AI_AGENT') " +
             "or (hasRole('SUPPORTER') and @sessionQuestionService.isAssignedSupporter(#request.sessionId(), authentication.name))";
 
     /** What submitting would find, without saving anything. */
@@ -98,6 +105,62 @@ public class QuestionProposalService {
         List<String> tags = draftTags(request.tags(), session);
         List<ClientNameHit> hits = clientNameCheck.check(request.body(), tags);
         return new ProposalCheckResponse(closest(request.body()), hits, blocks(hits));
+    }
+
+    /**
+     * The bulk upload's review list: for each row, the close questions, client-name hits and the
+     * proposed action. Saves nothing (test plan F16); the uploader applies their choices with
+     * {@link BulkProposalService#apply}.
+     */
+    @PreAuthorize(PROPOSER)
+    public BulkCheckResponse checkBulk(BulkCheckRequest request) {
+        InterviewSession session = requireSession(request.sessionId());
+        Set<UUID> linked = sessionQuestionRepository.findBySessionIdOrderByDisplayOrder(session.getId()).stream()
+                .map(SessionQuestion::getQuestionId).collect(Collectors.toSet());
+        Map<String, Integer> firstRow = new HashMap<>();
+        List<BulkCheckRow> rows = new ArrayList<>(request.rows().size());
+        for (int i = 0; i < request.rows().size(); i++) {
+            rows.add(checkRow(i, request.rows().get(i), session, linked, firstRow));
+        }
+        Map<BulkCheckRow.Action, Integer> counts = new EnumMap<>(BulkCheckRow.Action.class);
+        for (BulkCheckRow.Action action : BulkCheckRow.Action.values()) {
+            counts.put(action, 0);
+        }
+        rows.forEach(row -> counts.merge(row.action(), 1, Integer::sum));
+        return new BulkCheckResponse(rows, counts);
+    }
+
+    private BulkCheckRow checkRow(int index, BulkProposalRow row, InterviewSession session, Set<UUID> linked,
+                                  Map<String, Integer> firstRow) {
+        if (row == null || row.body() == null || row.body().isBlank()) {
+            return new BulkCheckRow(index, row != null ? row.body() : null, List.of(), row != null ? row.notes() : null,
+                    BulkCheckRow.Action.INVALID, null, null, null, List.of(), List.of(), "Question text is required");
+        }
+        String body = row.body().trim();
+        List<String> tags = draftTags(row.tags(), session);
+        String notes = blankToNull(row.notes());
+        Integer earlier = firstRow.putIfAbsent(normalize(body), index);
+        if (earlier != null) {
+            return new BulkCheckRow(index, body, tags, notes, BulkCheckRow.Action.DUPLICATE, null, null, earlier,
+                    List.of(), List.of(), null);
+        }
+        List<ClientNameHit> hits = clientNameCheck.check(body, tags);
+        List<ProposalMatch> matches = closest(body);
+        UUID same = matches.stream().filter(ProposalMatch::sameText).map(ProposalMatch::id).findFirst().orElse(null);
+        // Linking adds no text to the bank, so a same-text match wins even over a client name.
+        if (same != null) {
+            return new BulkCheckRow(index, body, tags, notes,
+                    linked.contains(same) ? BulkCheckRow.Action.ALREADY_LINKED : BulkCheckRow.Action.LINK,
+                    same, null, null, matches, hits, null);
+        }
+        var pending = proposalRepository.findPendingDraft(session.getId(), body);
+        if (pending.isPresent()) {
+            return new BulkCheckRow(index, body, tags, notes, BulkCheckRow.Action.ALREADY_PENDING, null,
+                    pending.get().getId(), null, matches, hits, null);
+        }
+        return new BulkCheckRow(index, body, tags, notes,
+                blocks(hits) ? BulkCheckRow.Action.BLOCKED : BulkCheckRow.Action.PROPOSE,
+                null, null, null, matches, hits, null);
     }
 
     /**

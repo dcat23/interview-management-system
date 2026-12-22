@@ -1053,6 +1053,8 @@ Returns `404` if the question is inactive or does not exist.
 
 ### `POST /sessions/:id/questions/bulk` · `admin` `supporter` `ai_agent`
 
+> For new questions prefer the bulk upload review list (`POST /question-proposals/bulk/check`, then `POST /question-proposals/bulk`): it finds existing questions and client names, and sends new ones for review. With the question bank on, this endpoint's creates are refused for supporters and AI agents.
+
 Create and link a batch of new questions to this session in one call — the endpoint an AI agent's `add_questions_to_session` tool call and the REST bulk-import path both use. Each item is created and linked as its own unit of work: one bad item (unknown `clientId`, missing required field) does **not** roll back the rest of the batch.
 
 **Role constraint:** Supporter must be the assigned supporter for this session — this endpoint does not loosen human-caller authorization. AI agent writes are **not** scoped to an assignment, same as `POST /sessions/:id/questions`.
@@ -1202,6 +1204,84 @@ Submit a draft for review. Same role constraint as the check.
 `tags` are trimmed, de-duplicated ignoring case, and split on commas; when none are given, the session's technology is used. `notes` and `displayOrder` are used for the session link on approval.
 
 **Response `201`** — the new proposal. **`200`** — the proposal already pending for the same draft in this session (trimmed, whitespace collapsed, case ignored). **`422`** `CLIENT_NAME_IN_QUESTION` — the draft names a `BLOCK` client.
+
+---
+
+### `POST /question-proposals/bulk/check` · `admin` `supporter` `ai_agent`
+
+The bulk upload's review list: each row's close questions, client-name hits and proposed action. Saves nothing; the uploader then applies their choices with `POST /question-proposals/bulk`. Same role constraint as the check.
+
+**Request** (1 to 100 rows; a blank row is reported, not refused)
+```json
+{
+  "sessionId": "uuid",
+  "rows": [{ "body": "string", "tags": ["string"], "notes": "string (optional)" }]
+}
+```
+
+**Response `200`**
+```json
+{
+  "rows": [
+    {
+      "index": 0,
+      "body": "string",
+      "tags": ["string"],
+      "notes": "string | null",
+      "action": "PROPOSE",
+      "questionId": "uuid | null",
+      "pendingProposalId": "uuid | null",
+      "duplicateOfRow": "number | null",
+      "matches": [{ "id": "uuid", "body": "string", "topic": "string", "sameText": false }],
+      "clientNameHits": [{ "clientId": "uuid", "clientName": "string", "mode": "WARN", "field": "BODY" }],
+      "error": "string | null"
+    }
+  ],
+  "counts": { "PROPOSE": 94, "LINK": 1, "ALREADY_LINKED": 1, "ALREADY_PENDING": 1, "DUPLICATE": 1, "BLOCKED": 1, "INVALID": 1 }
+}
+```
+
+| `action` | Meaning |
+|---|---|
+| `PROPOSE` | Nothing with the same text: send it for review |
+| `LINK` | A question with the same text exists (`questionId`): link it. Wins over a client-name hit, since linking adds no text |
+| `ALREADY_LINKED` | The same-text question is already linked to the session |
+| `ALREADY_PENDING` | The same draft already waits for review in the session (`pendingProposalId`) |
+| `DUPLICATE` | An earlier row has the same text (`duplicateOfRow`, from 0); not searched |
+| `BLOCKED` | Names a `BLOCK` client; move the detail into the notes |
+| `INVALID` | No question text (`error`) |
+
+`tags` are what a proposal would carry (the session's technology when none were given). **`400`** — no rows or more than 100.
+
+---
+
+### `POST /question-proposals/bulk` · `admin` `supporter` `ai_agent`
+
+Applies the uploader's choice for each row. Each row is its own transaction: one failure does not undo the others. Proposals made here wait for a reviewer like any other; nothing reaches the bank until approval.
+
+**Request** (1 to 100 rows)
+```json
+{
+  "sessionId": "uuid",
+  "rows": [
+    { "choice": "PROPOSE", "body": "string", "tags": ["string"], "notes": "string", "displayOrder": 3 },
+    { "choice": "LINK", "questionId": "uuid", "notes": "string", "displayOrder": 4 },
+    { "choice": "SKIP" }
+  ]
+}
+```
+
+**Response `200`**
+```json
+{
+  "total": 3, "proposed": 1, "linked": 1, "skipped": 1, "failed": 0,
+  "results": [
+    { "index": 0, "outcome": "PROPOSED", "proposalId": "uuid", "questionId": null, "error": null, "code": null }
+  ]
+}
+```
+
+`outcome` is `PROPOSED`, `ALREADY_PENDING` (counted in `proposed`), `LINKED`, `SKIPPED` or `FAILED`, with `error` and, for a client name, `code` `CLIENT_NAME_IN_QUESTION`. The checks run again, so a row that changed since the review list is still refused.
 
 ---
 

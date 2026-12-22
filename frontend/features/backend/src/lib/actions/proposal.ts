@@ -5,12 +5,18 @@ import { toRecord } from '@feature/base/server';
 import type { z } from 'zod';
 import api from '../config/client';
 import {
+  applyBulkProposalsSchema,
   approveProposalSchema,
+  checkBulkProposalsSchema,
   checkProposalSchema,
   createProposalSchema,
   rejectProposalSchema,
+  type ApplyBulkProposalsRequest,
+  type ApplyBulkProposalsResponse,
   type ApproveProposalRequest,
   type ApproveProposalResponse,
+  type CheckBulkProposalsRequest,
+  type CheckBulkProposalsResponse,
   type CheckProposalRequest,
   type CheckProposalResponse,
   type CreateProposalRequest,
@@ -67,4 +73,14 @@ export const approveProposal = withApi(async (options: ApproveProposalRequest) =
 export const rejectProposal = withApi(async (options: RejectProposalRequest) => {
   const { id, ...body } = parse(rejectProposalSchema, options);
   return api.post<RejectProposalResponse>(`/question-proposals/${id}/reject`, body);
+}, {});
+
+/** [check-bulk-question-proposals] */
+export const checkBulkProposals = withApi(async (options: CheckBulkProposalsRequest) => {
+  return api.post<CheckBulkProposalsResponse>('/question-proposals/bulk/check', parse(checkBulkProposalsSchema, options));
+}, {});
+
+/** [apply-bulk-question-proposals] */
+export const applyBulkProposals = withApi(async (options: ApplyBulkProposalsRequest) => {
+  return api.post<ApplyBulkProposalsResponse>('/question-proposals/bulk', parse(applyBulkProposalsSchema, options));
 }, {});

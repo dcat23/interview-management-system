@@ -16,6 +16,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import xyz.catuns.imp.api.common.dto.PageResponse;
 import xyz.catuns.imp.api.proposal.dto.ApproveProposalRequest;
+import xyz.catuns.imp.api.proposal.dto.BulkApplyRequest;
+import xyz.catuns.imp.api.proposal.dto.BulkApplyResponse;
+import xyz.catuns.imp.api.proposal.dto.BulkCheckRequest;
+import xyz.catuns.imp.api.proposal.dto.BulkCheckResponse;
 import xyz.catuns.imp.api.proposal.dto.CheckProposalRequest;
 import xyz.catuns.imp.api.proposal.dto.CreateProposalRequest;
 import xyz.catuns.imp.api.proposal.dto.ProposalCheckResponse;
@@ -31,10 +35,23 @@ import java.util.UUID;
 class QuestionProposalController {
 
     private final QuestionProposalService proposalService;
+    private final BulkProposalService bulkProposalService;
 
     @PostMapping("/question-proposals/check")
     ProposalCheckResponse check(@Valid @RequestBody CheckProposalRequest request) {
         return proposalService.check(request);
+    }
+
+    /** The bulk upload's review list: per row, what was found and the proposed action. Saves nothing. */
+    @PostMapping("/question-proposals/bulk/check")
+    BulkCheckResponse checkBulk(@Valid @RequestBody BulkCheckRequest request) {
+        return proposalService.checkBulk(request);
+    }
+
+    /** Applies the uploader's choice for each row of the review list; each row on its own. */
+    @PostMapping("/question-proposals/bulk")
+    BulkApplyResponse applyBulk(@Valid @RequestBody BulkApplyRequest request, Authentication authentication) {
+        return bulkProposalService.apply(request, authentication);
     }
 
     /** 201 for a new proposal; 200 with the pending one when the same draft is already waiting. */

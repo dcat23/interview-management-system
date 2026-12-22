@@ -110,6 +110,7 @@ export * from './components/supporter/profile-settings';
 export * from './components/supporter/question-detail-dialog';
 export * from './components/supporter/questions-browser';
 export * from './components/supporter/propose-question-form';
+export * from './components/supporter/bulk-propose-form';
 export * from './components/reviewer/proposal-review-list';
 export * from './components/supporter/session-feedback';
 export * from './components/supporter/sessions-table';

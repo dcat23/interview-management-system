@@ -28,6 +28,7 @@ import { Input } from '../ui/common/input';
 import { Badge } from '../ui/common/badge';
 import { SortableList, SortableListItem, type Item } from '../ui/common/sortable-list';
 import { ProposeQuestionForm } from './propose-question-form';
+import { BulkProposeForm } from './bulk-propose-form';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -210,6 +211,13 @@ export function SessionQuestionsDialog({ session }: Props) {
     });
   }
 
+  // A bulk upload may link questions as well as propose them: reload both lists.
+  function handleBulkApplied() {
+    seededRef.current = false;
+    void sessionQuestionsQuery.refetch();
+    void proposalsQuery.refetch();
+  }
+
   function renderItem(
     item: Item,
     order: number,
@@ -305,6 +313,9 @@ export function SessionQuestionsDialog({ session }: Props) {
               <TabsTrigger value="create" className="flex-1">
                 Add question
               </TabsTrigger>
+              <TabsTrigger value="bulk" className="flex-1">
+                Bulk upload
+              </TabsTrigger>
               <TabsTrigger value="search" className="flex-1">
                 Search bank
               </TabsTrigger>
@@ -318,6 +329,16 @@ export function SessionQuestionsDialog({ session }: Props) {
                 busy={isMutating}
                 onLinkMatch={handleLinkMatch}
                 onProposed={() => proposalsQuery.refetch()}
+              />
+            </TabsContent>
+
+            <TabsContent value="bulk" className="pt-3">
+              <BulkProposeForm
+                session={session}
+                linkedQuestionIds={linkedQuestionIds}
+                nextDisplayOrder={items.length + 1}
+                busy={isMutating}
+                onApplied={handleBulkApplied}
               />
             </TabsContent>
 

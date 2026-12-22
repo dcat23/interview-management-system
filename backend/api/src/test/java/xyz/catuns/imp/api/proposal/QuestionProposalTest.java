@@ -27,7 +27,11 @@ import xyz.catuns.imp.api.client.entity.NameMatchMode;
 import xyz.catuns.imp.api.client.repository.ClientRepository;
 import xyz.catuns.imp.api.process.entity.InterviewProcess;
 import xyz.catuns.imp.api.process.repository.InterviewProcessRepository;
+import xyz.catuns.imp.api.question.dto.LinkQuestionRequest;
 import xyz.catuns.imp.api.proposal.dto.ApproveProposalRequest;
+import xyz.catuns.imp.api.proposal.dto.BulkApplyRequest;
+import xyz.catuns.imp.api.proposal.dto.BulkCheckRequest;
+import xyz.catuns.imp.api.proposal.dto.BulkProposalRow;
 import xyz.catuns.imp.api.proposal.dto.CheckProposalRequest;
 import xyz.catuns.imp.api.proposal.dto.CreateProposalRequest;
 import xyz.catuns.imp.api.proposal.dto.RejectProposalRequest;
@@ -40,6 +44,7 @@ import xyz.catuns.imp.api.user.repository.UserRepository;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
@@ -317,6 +322,127 @@ class QuestionProposalTest {
                 new CreateProposalRequest(sessionId, "What is a functor?", null, null, null)).andExpect(status().isForbidden());
 
         assertThat(bank.questions).isEmpty();
+    }
+
+    @Test
+    @DisplayName("F16: a bulk upload of 100 rows is a review list only; nothing changes until approval")
+    void bulkCheckIsReviewListOnly() throws Exception {
+        UUID existing = bankQuestion("Explain dependency injection in Spring.", "spring");
+        UUID alreadyLinked = bankQuestion("What is a Kubernetes pod?", "k8s");
+        perform(supporterToken, post("/sessions/" + sessionId + "/questions"),
+                new LinkQuestionRequest(alreadyLinked, 1, null)).andExpect(status().isCreated());
+        String pendingId = json(perform(supporterToken, post("/question-proposals"),
+                new CreateProposalRequest(sessionId, "What is a race condition?", null, null, null))).get("id").asString();
+
+        List<BulkProposalRow> rows = new ArrayList<>(List.of(
+                new BulkProposalRow(" explain dependency injection in SPRING. ", null, null),
+                new BulkProposalRow("What is a Kubernetes pod?", List.of("k8s"), null),
+                new BulkProposalRow("What is a race   condition?", null, null),
+                new BulkProposalRow("How does " + blockName + " deploy?", null, null),
+                new BulkProposalRow("  ", null, null),
+                new BulkProposalRow("How do you deploy daily?", List.of("ci, cd", "CI"), "Asked at " + blockName),
+                new BulkProposalRow("how do you deploy DAILY?", null, null)));
+        for (int i = rows.size(); i < BulkCheckRequest.MAX_ROWS; i++) {
+            rows.add(new BulkProposalRow("Generated question " + i + " about caching layers?", List.of("caching"), null));
+        }
+        int bankBefore = bank.questions.size();
+
+        perform(supporterToken, post("/question-proposals/bulk/check"), new BulkCheckRequest(sessionId, rows))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows.length()").value(100))
+                .andExpect(jsonPath("$.rows[0].action").value("LINK"))
+                .andExpect(jsonPath("$.rows[0].questionId").value(existing.toString()))
+                .andExpect(jsonPath("$.rows[1].action").value("ALREADY_LINKED"))
+                .andExpect(jsonPath("$.rows[1].questionId").value(alreadyLinked.toString()))
+                .andExpect(jsonPath("$.rows[2].action").value("ALREADY_PENDING"))
+                .andExpect(jsonPath("$.rows[2].pendingProposalId").value(pendingId))
+                .andExpect(jsonPath("$.rows[3].action").value("BLOCKED"))
+                .andExpect(jsonPath("$.rows[3].clientNameHits[0].clientName").value(blockName))
+                .andExpect(jsonPath("$.rows[4].action").value("INVALID"))
+                .andExpect(jsonPath("$.rows[5].action").value("PROPOSE"))
+                .andExpect(jsonPath("$.rows[5].tags.length()").value(2))
+                .andExpect(jsonPath("$.rows[5].notes").value("Asked at " + blockName))
+                .andExpect(jsonPath("$.rows[6].action").value("DUPLICATE"))
+                .andExpect(jsonPath("$.rows[6].duplicateOfRow").value(5))
+                .andExpect(jsonPath("$.rows[6].tags[0]").value("Java"))
+                .andExpect(jsonPath("$.counts.PROPOSE").value(94))
+                .andExpect(jsonPath("$.counts.LINK").value(1))
+                .andExpect(jsonPath("$.counts.DUPLICATE").value(1));
+
+        assertThat(bank.questions).hasSize(bankBefore);
+        perform(supporterToken, get("/sessions/" + sessionId + "/questions"), null)
+                .andExpect(jsonPath("$.length()").value(1));
+        perform(supporterToken, get("/sessions/" + sessionId + "/question-proposals"), null)
+                .andExpect(jsonPath("$.length()").value(1));
+
+        rows.add(new BulkProposalRow("One too many?", null, null));
+        perform(supporterToken, post("/question-proposals/bulk/check"), new BulkCheckRequest(sessionId, rows))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("applying a bulk review list proposes, links or skips each row on its own")
+    void bulkApply() throws Exception {
+        UUID existing = bankQuestion("Explain dependency injection in Spring.", "spring");
+        perform(supporterToken, post("/question-proposals"),
+                new CreateProposalRequest(sessionId, "What is a race condition?", null, null, null))
+                .andExpect(status().isCreated());
+        int bankBefore = bank.questions.size();
+
+        List<BulkApplyRequest.Row> rows = List.of(
+                new BulkApplyRequest.Row(BulkApplyRequest.Choice.PROPOSE, null, "What is a deadlock?",
+                        List.of("concurrency"), "Asked at " + blockName, 4),
+                new BulkApplyRequest.Row(BulkApplyRequest.Choice.PROPOSE, null, "How does " + blockName + " deploy?",
+                        null, null, 5),
+                new BulkApplyRequest.Row(BulkApplyRequest.Choice.LINK, existing, null, null, "from the upload", 6),
+                new BulkApplyRequest.Row(BulkApplyRequest.Choice.LINK, existing, null, null, null, 7),
+                new BulkApplyRequest.Row(BulkApplyRequest.Choice.SKIP, null, "Skip me", null, null, 8),
+                new BulkApplyRequest.Row(BulkApplyRequest.Choice.PROPOSE, null, "what is a RACE condition?", null, null, 9),
+                new BulkApplyRequest.Row(BulkApplyRequest.Choice.LINK, null, null, null, null, 10),
+                new BulkApplyRequest.Row(null, null, "No choice", null, null, 11));
+
+        perform(supporterToken, post("/question-proposals/bulk"), new BulkApplyRequest(sessionId, rows))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(8))
+                .andExpect(jsonPath("$.proposed").value(2))
+                .andExpect(jsonPath("$.linked").value(1))
+                .andExpect(jsonPath("$.skipped").value(1))
+                .andExpect(jsonPath("$.failed").value(4))
+                .andExpect(jsonPath("$.results[0].outcome").value("PROPOSED"))
+                .andExpect(jsonPath("$.results[1].outcome").value("FAILED"))
+                .andExpect(jsonPath("$.results[1].code").value("CLIENT_NAME_IN_QUESTION"))
+                .andExpect(jsonPath("$.results[2].outcome").value("LINKED"))
+                .andExpect(jsonPath("$.results[3].outcome").value("FAILED"))
+                .andExpect(jsonPath("$.results[4].outcome").value("SKIPPED"))
+                .andExpect(jsonPath("$.results[5].outcome").value("ALREADY_PENDING"))
+                .andExpect(jsonPath("$.results[6].outcome").value("FAILED"))
+                .andExpect(jsonPath("$.results[7].outcome").value("FAILED"));
+
+        assertThat(bank.questions).hasSize(bankBefore);
+        perform(supporterToken, get("/sessions/" + sessionId + "/questions"), null)
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].questionId").value(existing.toString()))
+                .andExpect(jsonPath("$[0].notes").value("from the upload"))
+                .andExpect(jsonPath("$[0].displayOrder").value(6));
+        perform(supporterToken, get("/sessions/" + sessionId + "/question-proposals"), null)
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].body").value("What is a deadlock?"))
+                .andExpect(jsonPath("$[0].displayOrder").value(4));
+    }
+
+    @Test
+    @DisplayName("F20: bulk upload is for the session's people")
+    void bulkAccess() throws Exception {
+        BulkCheckRequest check = new BulkCheckRequest(sessionId, List.of(new BulkProposalRow("What is a monad?", null, null)));
+        BulkApplyRequest apply = new BulkApplyRequest(sessionId, List.of(
+                new BulkApplyRequest.Row(BulkApplyRequest.Choice.PROPOSE, null, "What is a monad?", null, null, null)));
+        for (String token : List.of(otherSupporterToken, reviewerToken, marketerToken)) {
+            perform(token, post("/question-proposals/bulk/check"), check).andExpect(status().isForbidden());
+            perform(token, post("/question-proposals/bulk"), apply).andExpect(status().isForbidden());
+        }
+        perform(adminToken, post("/question-proposals/bulk/check"), check).andExpect(status().isOk());
+        perform(adminToken, get("/sessions/" + sessionId + "/question-proposals"), null)
+                .andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test

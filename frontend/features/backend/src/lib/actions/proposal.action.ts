@@ -1,7 +1,9 @@
 'use server';
 
 import {
+  applyBulkProposals,
   approveProposal,
+  checkBulkProposals,
   checkProposal,
   createProposal,
   getProposals,
@@ -9,7 +11,9 @@ import {
   rejectProposal,
 } from './proposal';
 import type {
+  ApplyBulkProposalsRequest,
   ApproveProposalRequest,
+  CheckBulkProposalsRequest,
   CheckProposalRequest,
   CreateProposalRequest,
   GetProposalsRequest,
@@ -38,4 +42,12 @@ export async function approveProposalAction(options: ApproveProposalRequest) {
 
 export async function rejectProposalAction(options: RejectProposalRequest) {
   return rejectProposal(options);
+}
+
+export async function checkBulkProposalsAction(options: CheckBulkProposalsRequest) {
+  return checkBulkProposals(options);
+}
+
+export async function applyBulkProposalsAction(options: ApplyBulkProposalsRequest) {
+  return applyBulkProposals(options);
 }
