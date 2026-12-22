@@ -39,13 +39,18 @@ class QuestionWriteToolsTest {
     @Test
     void addQuestionsToSession_createsAndLinksViaBulkCreateAndLink() {
         UUID sessionId = UUID.randomUUID();
+        UUID clientId = UUID.randomUUID();
+        List<QuestionWriteTools.NewQuestion> questions = List.of(
+                new QuestionWriteTools.NewQuestion(clientId, "Arrays", "technical", "Reverse an array", null, null),
+                new QuestionWriteTools.NewQuestion(clientId, "Arrays", "technical", "Rotate an array", 2, "follow-up"));
         List<CreateSessionQuestionItem> items = List.of(
-                new CreateSessionQuestionItem(UUID.randomUUID(), "Arrays", "technical", "Reverse an array", null, null));
+                new CreateSessionQuestionItem(clientId, "Arrays", "technical", "Reverse an array", null, null),
+                new CreateSessionQuestionItem(clientId, "Arrays", "technical", "Rotate an array", 2, "follow-up"));
         SessionQuestionBulkSummaryResponse expected = new SessionQuestionBulkSummaryResponse(1, 1, 0, List.of());
         when(sessionQuestionService.bulkCreateAndLink(eq(sessionId), any(CreateSessionQuestionRequest.class), any()))
                 .thenReturn(expected);
 
-        SessionQuestionBulkSummaryResponse actual = questionWriteTools.addQuestionsToSession(sessionId, items);
+        SessionQuestionBulkSummaryResponse actual = questionWriteTools.addQuestionsToSession(sessionId, questions);
 
         assertThat(actual).isSameAs(expected);
         verify(sessionQuestionService).bulkCreateAndLink(eq(sessionId),

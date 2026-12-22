@@ -31,6 +31,26 @@ public class QuestionWriteTools {
 
     private final SessionQuestionService sessionQuestionService;
 
+    /**
+     * One question to create, as the agent sends it. Its own record rather than
+     * {@link CreateSessionQuestionItem}, so the tool schema marks displayOrder and notes optional
+     * (Spring AI makes every record field required unless told otherwise) without putting Spring
+     * AI annotations on the REST DTO.
+     */
+    public record NewQuestion(
+            @ToolParam(description = "The session's client id, from get_session or search_clients.") UUID clientId,
+            @ToolParam(description = "The question's topic, e.g. \"spring, ioc\".") String topic,
+            @ToolParam(description = "The interview round, e.g. \"Round 1\".") String round,
+            @ToolParam(description = "The question text.") String body,
+            @ToolParam(description = "Position in the session's question list.", required = false)
+            Integer displayOrder,
+            @ToolParam(description = "Notes for this session.", required = false) String notes) {
+
+        CreateSessionQuestionItem toItem() {
+            return new CreateSessionQuestionItem(clientId, topic, round, body, displayOrder, notes);
+        }
+    }
+
     @Tool(name = "add_questions_to_session", description = "Create one or more new questions and link them to "
             + "an interview session in a single call. Each item is created and linked independently: one "
             + "malformed item (missing fields, unknown clientId) is reported as a FAILED result without "
@@ -42,9 +62,10 @@ public class QuestionWriteTools {
             @ToolParam(description = "The session's id to link the new questions to.") UUID sessionId,
             @ToolParam(description = "The questions to create and link. Each item needs clientId, topic, round, "
                     + "and body; displayOrder and notes are optional.")
-            List<CreateSessionQuestionItem> questions) {
-        return sessionQuestionService.bulkCreateAndLink(
-                sessionId, new CreateSessionQuestionRequest(questions), currentAuthentication());
+            List<NewQuestion> questions) {
+        return sessionQuestionService.bulkCreateAndLink(sessionId,
+                new CreateSessionQuestionRequest(questions.stream().map(NewQuestion::toItem).toList()),
+                currentAuthentication());
     }
 
     @Tool(name = "link_existing_question", description = "Link a question that already exists in the question "

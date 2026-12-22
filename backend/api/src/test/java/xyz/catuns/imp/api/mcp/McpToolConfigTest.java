@@ -79,6 +79,21 @@ class McpToolConfigTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = { "add_questions_to_session", "propose_questions" })
+    @SuppressWarnings("unchecked")
+    void optionalItemFieldsAreNotRequired(String toolName) {
+        Map<String, Object> schema = syncTools().stream()
+                .filter(spec -> spec.tool().name().equals(toolName))
+                .findFirst().orElseThrow().tool().inputSchema();
+        Map<String, Object> properties = (Map<String, Object>) schema.get("properties");
+        Map<String, Object> item = (Map<String, Object>) ((Map<String, Object>) properties.get("questions")).get("items");
+        List<Object> required = (List<Object>) item.get("required");
+
+        assertThat(required).doesNotContain("displayOrder", "notes");
+        assertThat(required).contains("body");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = { "search_clients", "search_sessions", "search_questions", "search_candidates",
             "get_session", "list_session_questions", "check_new_questions", "list_session_proposals" })
     void readOnlyToolsAreAnnotatedReadOnly(String toolName) {
