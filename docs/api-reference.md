@@ -242,11 +242,10 @@ Each tool is a thin adapter straight onto the existing service layer, in-process
 
 | Tool                     | Equivalent REST call                        | Notes                                                                |
 |---------------------------|-----------------------------------------------|------------------------------------------------------------------------|
-| `add_questions_to_session` | `POST /sessions/:id/questions/bulk`         | Creates and links a batch in one call; per-item partial success, same as the REST endpoint. |
 | `link_existing_question`   | `POST /sessions/:id/questions`              | Links a question already in the bank — call `search_questions` first to avoid a duplicate. |
 | `propose_questions`        | `POST /question-proposals/bulk` (every row `PROPOSE`) | Sends up to 100 new questions for review; per-question outcome. A reviewer approves them into the bank, and each is linked to the session then. |
 
-Tool descriptions and the server instructions steer the agent to link an existing question when one matches, and otherwise to `check_new_questions` then `propose_questions`, keeping client details in notes. `add_questions_to_session` still creates directly; with the question bank on, the bank refuses its creates for agents.
+Tool descriptions and the server instructions steer the agent to link an existing question when one matches, and otherwise to `check_new_questions` then `propose_questions`, keeping client details in notes.
 
 ---
 
@@ -450,6 +449,13 @@ Changing `nameMatchMode` is admin-only (`403` for a marketer); sending the curre
 
 ## Question bank
 
+Questions live in the shared question bank service; IMS keeps none of its own (its `questions` and `question_versions` tables were dropped in Flyway `V5`). These endpoints keep IMS's shape and map it onto the bank:
+
+- `topic` is the bank's tags: split on commas when written, joined with `", "` when read.
+- `clientId` and `round` come from the sessions a question is linked to. They are filled only when the list is filtered by `clientId`, and a question appears under a client only once one of its sessions links it. A create checks `clientId` but stores neither field.
+- `updatedBy` and `updatedAt` are null; the bank keeps them in its audit.
+- The bank checks the caller's role again with the caller's own token. If it is down, these endpoints answer `503 QUESTION_BANK_UNAVAILABLE`.
+
 ### `GET /questions` · `admin` `marketer` `supporter` `ai_agent`
 
 List active questions with optional filters.
@@ -458,9 +464,9 @@ List active questions with optional filters.
 
 | Param      | Type   | Description                                                          |
 |------------|--------|-----------------------------------------------------------------------|
-| `q`        | string | Full-text search across topic and body (PostgreSQL `plainto_tsquery`, ranked by relevance). When present, `topic` is ignored; `clientId` still applies. |
-| `clientId` | uuid   | Filter by end client                                                   |
-| `topic`    | string | Partial match on topic. Ignored when `q` is present.                  |
+| `q`        | string | Full-text search, ranked by the bank. When present, `topic` is ignored; `clientId` still applies (looking through at most 1,000 bank results). |
+| `clientId` | uuid   | Questions asked in this client's sessions                              |
+| `topic`    | string | Questions having all of these tags (comma-separated, case ignored). Ignored when `q` is present. |
 | `page`     | int    | Default `0`                                                            |
 | `limit`    | int    | Default `20`                                                           |
 
@@ -492,7 +498,7 @@ List active questions with optional filters.
 
 ### `POST /questions` · `admin`
 
-Create a question in the bank. `createdBy` set from JWT. `version` defaults to `1`.
+Create a question in the bank, as the caller (the bank's `createdBy`). `version` starts at `1`. `clientId` must exist but is not stored, nor is `round` (see above); link the question to a session to place it. Supporters and AI agents add questions through [question proposals](#question-proposals).
 
 **Request**
 ```json
@@ -518,7 +524,7 @@ Get a single question including version history metadata.
 
 ### `PATCH /questions/:id` · `admin`
 
-Update question content. Always increments `version` on save. `updatedBy` set from JWT. Previous version is archived in `question_versions`.
+Update question content. A changed `body` adds a version in the bank (earlier versions are kept there); `topic` replaces the tags; `round` is ignored.
 
 **Request** (all fields optional)
 ```json
@@ -1054,61 +1060,6 @@ Returns `404` if the question is inactive or does not exist.
 
 ---
 
-### `POST /sessions/:id/questions/bulk` · `admin` `supporter` `ai_agent`
-
-> For new questions prefer the bulk upload review list (`POST /question-proposals/bulk/check`, then `POST /question-proposals/bulk`): it finds existing questions and client names, and sends new ones for review. With the question bank on, this endpoint's creates are refused for supporters and AI agents.
-
-Create and link a batch of new questions to this session in one call — the endpoint an AI agent's `add_questions_to_session` tool call and the REST bulk-import path both use. Each item is created and linked as its own unit of work: one bad item (unknown `clientId`, missing required field) does **not** roll back the rest of the batch.
-
-**Role constraint:** Supporter must be the assigned supporter for this session — this endpoint does not loosen human-caller authorization. AI agent writes are **not** scoped to an assignment, same as `POST /sessions/:id/questions`.
-
-**Request**
-```json
-{
-  "questions": [
-    {
-      "clientId": "uuid",
-      "topic": "string",
-      "round": "string",
-      "body": "string",
-      "displayOrder": 1,
-      "notes": "string (optional)"
-    }
-  ]
-}
-```
-
-`questions` must be non-empty.
-
-**Response `201`**
-```json
-{
-  "totalItems": 5,
-  "created": 4,
-  "failed": 1,
-  "results": [
-    {
-      "itemIndex": 0,
-      "outcome": "CREATED",
-      "questionId": "uuid",
-      "sessionQuestionId": "uuid",
-      "error": null
-    },
-    {
-      "itemIndex": 2,
-      "outcome": "FAILED",
-      "questionId": null,
-      "sessionQuestionId": null,
-      "error": "Client not found: uuid"
-    }
-  ]
-}
-```
-
-`201` is returned even when some items fail — check `results[].outcome` for per-item status.
-
----
-
 ### `DELETE /sessions/:id/questions/:question_id` · `admin` `supporter`
 
 Unlink a question from a session. The question remains in the bank.
@@ -1125,7 +1076,7 @@ New questions enter the question bank through proposals. A supporter (or an admi
 
 **Client-name check.** The draft's text and topics are compared with every client's name: whole words, case ignored, any whitespace between a name's words. Notes are not checked; client details belong there. A client's `nameMatchMode` decides what a hit does: `BLOCK` (default) refuses the draft with `422`; `WARN`, for names that are also common words or technologies (Oracle, Target), lets it through and shows it to the reviewer. Admins set the mode (`PATCH /clients/:id`).
 
-**Close questions.** Up to 5 active questions sharing words with the draft, best first. `sameText` marks one whose body equals the draft after trimming, collapsing whitespace and ignoring case. With `ims.question-bank.enabled` off, matches and approved questions use IMS's own question table.
+**Close questions.** Up to 5 active questions sharing words with the draft, best first. `sameText` marks one whose body equals the draft after trimming, collapsing whitespace and ignoring case.
 
 **Proposal object**
 ```json

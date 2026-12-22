@@ -2,7 +2,6 @@ package xyz.catuns.imp.api.questionbank;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatusCode;
@@ -27,7 +26,6 @@ import java.util.UUID;
  * </ol>
  */
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(QuestionBankProperties.class)
 @ImportHttpServices(group = QuestionBankClientConfig.GROUP, types = QuestionBankClient.class)
 public class QuestionBankClientConfig {
 

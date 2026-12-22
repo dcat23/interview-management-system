@@ -59,10 +59,7 @@ public class McpToolConfig {
     private static final McpSchema.ToolAnnotations READ_ONLY_ANNOTATIONS =
             new McpSchema.ToolAnnotations(null, true, false, true, false, null);
 
-    /**
-     * {@code add_questions_to_session}, {@code link_existing_question}, {@code propose_questions}:
-     * create, link or propose, never delete.
-     */
+    /** {@code link_existing_question}, {@code propose_questions}: link or propose, never delete. */
     private static final McpSchema.ToolAnnotations WRITE_ANNOTATIONS =
             new McpSchema.ToolAnnotations(null, false, false, false, false, null);
 

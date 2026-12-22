@@ -18,9 +18,9 @@ import xyz.catuns.imp.api.process.repository.InterviewProcessRepository;
 import xyz.catuns.imp.api.question.SessionQuestionService;
 import xyz.catuns.imp.api.question.dto.LinkQuestionRequest;
 import xyz.catuns.imp.api.question.dto.SessionQuestionResponse;
-import xyz.catuns.imp.api.question.entity.Question;
 import xyz.catuns.imp.api.question.entity.SessionQuestion;
-import xyz.catuns.imp.api.question.repository.QuestionRepository;
+import xyz.catuns.imp.api.questionbank.FakeQuestionBank;
+import xyz.catuns.imp.api.questionbank.FakeQuestionBankConfiguration;
 import xyz.catuns.imp.api.question.repository.SessionQuestionRepository;
 import xyz.catuns.imp.api.session.entity.InterviewSession;
 import xyz.catuns.imp.api.session.repository.InterviewSessionRepository;
@@ -40,13 +40,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 // Same context as the MockMvc test classes, so the suite starts one set of containers, not two.
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, FakeQuestionBankConfiguration.class})
 class CacheIntegrationTest {
 
     @Autowired CacheManager cacheManager;
     @Autowired SessionQuestionService sessionQuestionService;
     @Autowired SessionQuestionRepository sessionQuestionRepository;
-    @Autowired QuestionRepository questionRepository;
+    @Autowired FakeQuestionBank bank;
     @Autowired InterviewSessionRepository sessionRepository;
     @Autowired InterviewProcessRepository processRepository;
     @Autowired ClientRepository clientRepository;
@@ -125,33 +125,9 @@ class CacheIntegrationTest {
                 });
         sessionId = session.getId();
 
-        question1Id = questionRepository.findAll().stream()
-                .filter(q -> q.getTopic().equals("CacheQ1") && q.getClientId().equals(client.getId()))
-                .findFirst()
-                .map(Question::getId)
-                .orElseGet(() -> {
-                    Question q = new Question();
-                    q.setClientId(client.getId());
-                    q.setTopic("CacheQ1");
-                    q.setRound("Technical");
-                    q.setBody("Cache question body 1");
-                    q.setCreatedBy(admin.getId());
-                    return questionRepository.save(q).getId();
-                });
-
-        question2Id = questionRepository.findAll().stream()
-                .filter(q -> q.getTopic().equals("CacheQ2") && q.getClientId().equals(client.getId()))
-                .findFirst()
-                .map(Question::getId)
-                .orElseGet(() -> {
-                    Question q = new Question();
-                    q.setClientId(client.getId());
-                    q.setTopic("CacheQ2");
-                    q.setRound("Behavioral");
-                    q.setBody("Cache question body 2");
-                    q.setCreatedBy(admin.getId());
-                    return questionRepository.save(q).getId();
-                });
+        bank.reset();
+        question1Id = bankQuestion("Cache question body 1", "CacheQ1");
+        question2Id = bankQuestion("Cache question body 2", "CacheQ2");
 
         // Ensure a clean state for session_questions for this session
         sessionQuestionRepository.findBySessionIdOrderByDisplayOrder(sessionId)
@@ -232,5 +208,12 @@ class CacheIntegrationTest {
         // Next read must reflect 2 links
         List<SessionQuestionResponse> after = sessionQuestionService.listBySession(sessionId);
         assertThat(after).hasSize(2);
+    }
+
+    private UUID bankQuestion(String body, String tag) {
+        FakeQuestionBank.Question question = new FakeQuestionBank.Question(UUID.randomUUID(), 1, body,
+                List.of(tag), true, Instant.now(), adminId);
+        bank.questions.put(question.id(), question);
+        return question.id();
     }
 }

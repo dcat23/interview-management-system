@@ -82,6 +82,8 @@ Admins and supporters need to search the question bank by keyword across topic a
 
 ## Decision
 
+> **Superseded (2026-12-22).** Questions moved to the question bank service, which runs its own search; IMS's `questions` table was dropped in Flyway `V5`.
+
 Use **PostgreSQL `tsvector` with GIN index** for full-text search on the `questions` table. Topic is weighted `A` (higher relevance), body is weighted `B`. A trigger maintains the `search_vector` column automatically.
 
 ## Alternatives considered

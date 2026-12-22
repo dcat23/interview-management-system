@@ -272,7 +272,7 @@
     },
     {
       "name": "MCP Server",
-      "description": "An MCP server (Spring AI, SSE transport) mounted alongside the REST API, for hosted connectors (Claude Desktop, claude.ai, Perplexity) to call the backend live from a chat. Authenticated the same way as any `ai_agent` REST call — `X-API-Key` or an API key's `bearerToken` (see the **API Keys** folder). Requests here are for reference/manual inspection; Postman does not drive an MCP tool-call session — point an actual MCP client (Claude Desktop, mcp-remote, etc.) at these URLs instead.\n\n**Tools exposed:**\n- Lookup (read-only): `search_clients`, `search_candidates`, `search_sessions`, `get_session`, `search_questions`, `list_session_questions`\n- Write: `add_questions_to_session`, `link_existing_question`\n\nSee the API reference's MCP server section for full tool parameter docs.",
+      "description": "An MCP server (Spring AI, SSE transport) mounted alongside the REST API, for hosted connectors (Claude Desktop, claude.ai, Perplexity) to call the backend live from a chat. Authenticated the same way as any `ai_agent` REST call — `X-API-Key` or an API key's `bearerToken` (see the **API Keys** folder). Requests here are for reference/manual inspection; Postman does not drive an MCP tool-call session — point an actual MCP client (Claude Desktop, mcp-remote, etc.) at these URLs instead.\n\n**Tools exposed:**\n- Lookup (read-only): `search_clients`, `search_candidates`, `search_sessions`, `get_session`, `search_questions`, `list_session_questions`, `check_new_questions`, `list_session_proposals`\n- Write: `link_existing_question`, `propose_questions`\n\nSee the API reference's MCP server section for full tool parameter docs.",
       "item": [
         {
           "name": "Open SSE Connection",
@@ -602,7 +602,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["questions", "{{questionId}}"]
             },
-            "description": "Update question content. Always increments `version` on save. Previous version archived in `question_versions`. `updatedBy` set from JWT.\n\n**Roles:** admin\n\n**Response:** `200` — returns updated question object."
+            "description": "Update question content in the question bank. A changed `body` adds a version there; `topic` replaces the tags; `round` is ignored.\n\n**Roles:** admin\n\n**Response:** `200` — returns updated question object."
           }
         },
         {
@@ -925,41 +925,6 @@
               "path": ["sessions", "{{sessionId}}", "questions"]
             },
             "description": "Link a question from the bank to this session. Returns `409` if the question is already linked.\n\nSupporter must be the assigned supporter for this session.\n\n**Roles:** admin, supporter\n\n**Response:** `201` — returns session-question object."
-          }
-        },
-        {
-          "name": "Bulk Create & Link Questions to Session",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 201) {",
-                  "  const body = pm.response.json();",
-                  "  const created = body.results.find(r => r.outcome === 'CREATED');",
-                  "  if (created) {",
-                  "    pm.collectionVariables.set('questionId', created.questionId);",
-                  "  }",
-                  "}"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"questions\": [\n    {\n      \"clientId\": \"{{clientId}}\",\n      \"topic\": \"Spring Boot\",\n      \"round\": \"Technical Screen\",\n      \"body\": \"Explain the difference between @Component and @Bean.\",\n      \"displayOrder\": 1,\n      \"notes\": \"Focus on the lifecycle aspect\"\n    },\n    {\n      \"clientId\": \"{{clientId}}\",\n      \"topic\": \"Concurrency\",\n      \"round\": \"Technical Screen\",\n      \"body\": \"Explain the Java memory model and how volatile works.\",\n      \"displayOrder\": 2\n    }\n  ]\n}",
-              "options": { "raw": { "language": "json" } }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/sessions/{{sessionId}}/questions/bulk",
-              "host": ["{{baseUrl}}"],
-              "path": ["sessions", "{{sessionId}}", "questions", "bulk"]
-            },
-            "description": "Create and link a batch of new questions to this session in one call — the endpoint an AI agent's `add_questions_to_session` tool call and this REST path both use. Each item is created and linked as its own unit of work: one bad item (unknown `clientId`, missing required field) does not fail the whole batch.\n\nSupporter must be the assigned supporter for this session — this endpoint does not loosen human-caller authorization. AI agent writes are not scoped to an assignment.\n\n**Roles:** admin, supporter, ai_agent\n\n**Response:** `201` — per-item `created` / `failed` summary; check `results[].outcome` for per-item status. Test script stores the first created item's `questionId`."
           }
         },
         {

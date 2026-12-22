@@ -15,7 +15,6 @@ import xyz.catuns.imp.api.client.entity.Client;
 import xyz.catuns.imp.api.client.entity.NameMatchMode;
 import xyz.catuns.imp.api.client.repository.ClientRepository;
 import xyz.catuns.imp.api.config.CacheConfig;
-import xyz.catuns.imp.api.process.entity.InterviewProcess;
 import xyz.catuns.imp.api.proposal.dto.ApproveProposalRequest;
 import xyz.catuns.imp.api.proposal.dto.BulkCheckRequest;
 import xyz.catuns.imp.api.proposal.dto.BulkCheckResponse;
@@ -32,11 +31,7 @@ import xyz.catuns.imp.api.proposal.entity.ProposalStatus;
 import xyz.catuns.imp.api.proposal.entity.QuestionProposal;
 import xyz.catuns.imp.api.proposal.repository.QuestionProposalRepository;
 import xyz.catuns.imp.api.question.BankQuestionService;
-import xyz.catuns.imp.api.question.dto.CreateQuestionRequest;
-import xyz.catuns.imp.api.question.entity.Question;
 import xyz.catuns.imp.api.question.entity.SessionQuestion;
-import xyz.catuns.imp.api.question.mapper.QuestionMapper;
-import xyz.catuns.imp.api.question.repository.QuestionRepository;
 import xyz.catuns.imp.api.question.repository.SessionQuestionRepository;
 import xyz.catuns.imp.api.questionbank.QuestionBankUnavailableException;
 import xyz.catuns.imp.api.questionbank.dto.BankQuestion;
@@ -69,9 +64,6 @@ import java.util.stream.Collectors;
  * questions (so a close one can be linked instead) and checked for client names; then it waits as
  * {@code PENDING} until a reviewer approves it, which posts it to the bank with the reviewer's
  * identity and links it to the proposal's session, or rejects it with a reason.
- * <p>
- * With {@code ims.question-bank.enabled} off, matches and approved questions use IMS's own
- * question table, so the flow works before the switch.
  */
 @Slf4j
 @Service
@@ -87,10 +79,8 @@ public class QuestionProposalService {
     private final QuestionProposalRepository proposalRepository;
     private final InterviewSessionRepository sessionRepository;
     private final SessionQuestionRepository sessionQuestionRepository;
-    private final QuestionRepository questionRepository;
     private final ClientRepository clientRepository;
     private final UserRepository userRepository;
-    private final QuestionMapper questionMapper;
     private final BankQuestionService bank;
     private final ClientNameCheck clientNameCheck;
 
@@ -259,7 +249,9 @@ public class QuestionProposalService {
         }
         UUID reviewer = userId(authentication);
 
-        UUID questionId = createQuestion(proposal, session, reviewer);
+        // As the reviewer: IMS relays their token, so the bank's createdBy and audit name them.
+        UUID questionId = bank.createForSession(proposal.getDraftBody(),
+                BankQuestionService.topic(proposal.getDraftTags()));
         SessionQuestion link = new SessionQuestion();
         link.setSessionId(session.getId());
         link.setQuestionId(questionId);
@@ -290,20 +282,6 @@ public class QuestionProposalService {
         return userId != null && userRepository.findByEmail(email).map(u -> userId.equals(u.getId())).orElse(false);
     }
 
-    private UUID createQuestion(QuestionProposal proposal, InterviewSession session, UUID reviewer) {
-        String topic = BankQuestionService.topic(proposal.getDraftTags());
-        if (bank.enabled()) {
-            // As the reviewer: IMS relays their token, so the bank's createdBy and audit name them.
-            return bank.createForSession(proposal.getDraftBody(), topic);
-        }
-        InterviewProcess process = session.getProcess();
-        Question question = questionMapper.toEntity(new CreateQuestionRequest(
-                process.getClientId(), topic != null ? topic : process.getTechnology(),
-                session.getRound(), proposal.getDraftBody()));
-        question.setCreatedBy(reviewer);
-        return questionRepository.save(question).getId();
-    }
-
     /** Close active questions, best first: any of the draft's words, ranked by the search. */
     private List<ProposalMatch> closest(String body) {
         String q = anyWordQuery(body);
@@ -311,15 +289,9 @@ public class QuestionProposalService {
             return List.of();
         }
         String draft = normalize(body);
-        if (bank.enabled()) {
-            return bank.search(q, MATCH_LIMIT).stream()
-                    .map(b -> new ProposalMatch(b.id(), b.body(), BankQuestionService.topic(b.tags()),
-                            draft.equals(normalize(b.body()))))
-                    .toList();
-        }
-        return questionRepository.findClosest(q, MATCH_LIMIT).stream()
-                .map(local -> new ProposalMatch(local.getId(), local.getBody(), local.getTopic(),
-                        draft.equals(normalize(local.getBody()))))
+        return bank.search(q, MATCH_LIMIT).stream()
+                .map(b -> new ProposalMatch(b.id(), b.body(), BankQuestionService.topic(b.tags()),
+                        draft.equals(normalize(b.body()))))
                 .toList();
     }
 
@@ -449,17 +421,13 @@ public class QuestionProposalService {
         if (ids.isEmpty()) {
             return Map.of();
         }
-        if (bank.enabled()) {
-            try {
-                return bank.byId(ids).values().stream().collect(Collectors.toMap(BankQuestion::id,
-                        b -> new ProposalMatch(b.id(), b.body(), BankQuestionService.topic(b.tags()), false)));
-            } catch (QuestionBankUnavailableException e) {
-                log.warn("Question bank unavailable; proposals listed without their matches' text");
-                return Map.of();
-            }
+        try {
+            return bank.byId(ids).values().stream().collect(Collectors.toMap(BankQuestion::id,
+                    b -> new ProposalMatch(b.id(), b.body(), BankQuestionService.topic(b.tags()), false)));
+        } catch (QuestionBankUnavailableException e) {
+            log.warn("Question bank unavailable; proposals listed without their matches' text");
+            return Map.of();
         }
-        return questionRepository.findAllById(ids).stream().collect(Collectors.toMap(Question::getId,
-                q -> new ProposalMatch(q.getId(), q.getBody(), q.getTopic(), false)));
     }
 
     private static ProposalResponse.Person person(Map<UUID, User> users, UUID id) {

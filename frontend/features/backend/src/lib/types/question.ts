@@ -3,7 +3,6 @@ import type {
   Pageable,
   Question,
   SessionQuestion,
-  SessionQuestionBulkSummary,
 } from '@feature/base/server';
 import { z } from 'zod';
 
@@ -80,33 +79,6 @@ export const linkQuestionSchema = z.object({
 });
 export type LinkQuestionRequest = z.infer<typeof linkQuestionSchema>;
 export type LinkQuestionResponse = SessionQuestion;
-
-/**
- * [bulk-create-session-questions]
- * next-feature@0.2.4
- *
- * Creates and links a batch of new questions to a session in one call. One
- * bad item doesn't fail the whole batch: check `results[].outcome`.
- */
-export const createSessionQuestionItemSchema = z.object({
-  clientId: z.string().uuid(),
-  topic: z.string().min(1),
-  round: z.string().min(1),
-  body: z.string().min(1),
-  displayOrder: z.number().int().optional(),
-  notes: z.string().optional(),
-});
-export type CreateSessionQuestionItem = z.infer<
-  typeof createSessionQuestionItemSchema
->;
-
-export const bulkCreateSessionQuestionsSchema = z.object({
-  questions: z.array(createSessionQuestionItemSchema).min(1),
-});
-export type BulkCreateSessionQuestionsRequest = z.infer<
-  typeof bulkCreateSessionQuestionsSchema
->;
-export type BulkCreateSessionQuestionsResponse = SessionQuestionBulkSummary;
 
 /**
  * [unlink-question]

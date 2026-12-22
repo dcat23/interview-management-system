@@ -14,6 +14,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import xyz.catuns.imp.api.TestcontainersConfiguration;
+import xyz.catuns.imp.api.questionbank.FakeQuestionBankConfiguration;
 import xyz.catuns.imp.api.auth.dto.LoginRequest;
 import xyz.catuns.imp.api.user.dto.CreateUserRequest;
 import xyz.catuns.imp.api.user.dto.UpdateUserRequest;
@@ -38,7 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, FakeQuestionBankConfiguration.class})
 class UserRolesTest {
 
     private static final String PASSWORD = "UserRolesPass123!";

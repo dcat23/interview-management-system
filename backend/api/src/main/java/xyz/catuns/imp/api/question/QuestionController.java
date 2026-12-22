@@ -10,7 +10,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -25,10 +24,8 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import xyz.catuns.imp.api.common.dto.PageResponse;
 import xyz.catuns.imp.api.question.dto.CreateQuestionRequest;
-import xyz.catuns.imp.api.question.dto.CreateSessionQuestionRequest;
 import xyz.catuns.imp.api.question.dto.LinkQuestionRequest;
 import xyz.catuns.imp.api.question.dto.QuestionResponse;
-import xyz.catuns.imp.api.question.dto.SessionQuestionBulkSummaryResponse;
 import xyz.catuns.imp.api.question.dto.SessionQuestionResponse;
 import xyz.catuns.imp.api.question.dto.UpdateQuestionRequest;
 
@@ -43,9 +40,8 @@ public class QuestionController {
 
     @PostMapping("/questions")
     @ResponseStatus(HttpStatus.CREATED)
-    public QuestionResponse create(@Valid @RequestBody CreateQuestionRequest request,
-                                   Authentication authentication) {
-        return questionService.create(request, authentication);
+    public QuestionResponse create(@Valid @RequestBody CreateQuestionRequest request) {
+        return questionService.create(request);
     }
 
     @GetMapping("/questions")
@@ -86,9 +82,8 @@ public class QuestionController {
 
     @PatchMapping("/questions/{id}")
     public QuestionResponse update(@PathVariable UUID id,
-                                   @RequestBody UpdateQuestionRequest request,
-                                   Authentication authentication) {
-        return questionService.update(id, request, authentication);
+                                   @RequestBody UpdateQuestionRequest request) {
+        return questionService.update(id, request);
     }
 
     @DeleteMapping("/questions/{id}")
@@ -102,14 +97,6 @@ public class QuestionController {
     public SessionQuestionResponse link(@PathVariable UUID sessionId,
                                         @Valid @RequestBody LinkQuestionRequest request) {
         return sessionQuestionService.link(sessionId, request);
-    }
-
-    @PostMapping("/sessions/{sessionId}/questions/bulk")
-    @ResponseStatus(HttpStatus.CREATED)
-    public SessionQuestionBulkSummaryResponse bulkLink(@PathVariable UUID sessionId,
-                                                        @Valid @RequestBody CreateSessionQuestionRequest request,
-                                                        Authentication authentication) {
-        return sessionQuestionService.bulkCreateAndLink(sessionId, request, authentication);
     }
 
     @GetMapping("/sessions/{sessionId}/questions")

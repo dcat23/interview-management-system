@@ -9,18 +9,13 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 import xyz.catuns.imp.api.client.entity.Client;
 import xyz.catuns.imp.api.client.repository.ClientRepository;
 import xyz.catuns.imp.api.question.BankQuestionService.ExportRow;
-import xyz.catuns.imp.api.question.entity.Question;
-import xyz.catuns.imp.api.question.repository.QuestionRepository;
 
 /**
  * Renders the active question bank as a Markdown document, either grouped by client and then
@@ -29,12 +24,8 @@ import xyz.catuns.imp.api.question.repository.QuestionRepository;
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class QuestionExportService {
 
-    private static final Sort EXPORT_SORT = Sort.by("clientId").ascending().and(Sort.by("topic").ascending());
-
-    private final QuestionRepository questionRepository;
     private final ClientRepository clientRepository;
     private final BankQuestionService bank;
 
@@ -109,20 +100,11 @@ public class QuestionExportService {
     }
 
     /**
-     * With the bank on, a question appears once for every client and round it was asked in
-     * (client and round come from the sessions); questions never asked in a session are left out.
+     * A question appears once for every client and round it was asked in (client and round come
+     * from the sessions); questions never asked in a session are left out.
      */
     private List<ExportRow> findActiveQuestions(UUID clientId) {
-        if (bank.enabled()) {
-            return bank.exportRows(clientId);
-        }
-        Specification<Question> spec = (root, query, cb) -> cb.isTrue(root.get("active"));
-        if (clientId != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("clientId"), clientId));
-        }
-        return questionRepository.findAll(spec, EXPORT_SORT).stream()
-                .map(q -> new ExportRow(q.getClientId(), q.getTopic(), q.getRound(), q.getBody()))
-                .toList();
+        return bank.exportRows(clientId);
     }
 
     private static String topicOf(ExportRow row) {

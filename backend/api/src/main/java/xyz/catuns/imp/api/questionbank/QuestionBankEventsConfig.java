@@ -4,7 +4,6 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.common.serialization.ByteArrayDeserializer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
@@ -17,7 +16,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Consumes the question bank's events while {@code ims.question-bank.enabled} is on.
+ * Consumes the question bank's events.
  * <p>
  * Only the message key is read: the bank keys every event by {@code questionId}
  * (kafka-event-schema.md), and the events are hints to re-read from the bank. So the values,
@@ -25,7 +24,6 @@ import java.util.Map;
  * Avro nor the Schema Registry. The connection settings are IMS's own ({@code spring.kafka.*}).
  */
 @Configuration(proxyBeanMethods = false)
-@ConditionalOnProperty(prefix = "ims.question-bank", name = "enabled", havingValue = "true")
 public class QuestionBankEventsConfig {
 
     public static final String CONTAINER_FACTORY = "questionBankEventsContainerFactory";

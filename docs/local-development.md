@@ -125,7 +125,6 @@ A Flyway migration (`V99__dev_seed_data.sql`) runs in `dev` profile only, popula
 - 2 supporters (`supporter1@dev.local`, `supporter2@dev.local` / `password123`)
 - 3 candidates (`candidate1@dev.local` through `candidate3@dev.local` / `password123`)
 - 2 end clients
-- 5 questions in the bank
 - 1 active process with 2 sessions
 
 This migration is excluded from staging and prod via:
@@ -233,7 +232,7 @@ A committed migration file was modified after it ran. Never edit committed migra
 Without `JWT_PRIVATE_KEY`, the API signs with a key generated at startup, so tokens from before the restart no longer verify. Log in again, or set `JWT_PRIVATE_KEY`.
 
 **Questions endpoints answer `503 QUESTION_BANK_UNAVAILABLE`**  
-`QUESTION_BANK_ENABLED` is true and the question bank at `QUESTION_BANK_URL` is down, or refused IMS's token (it must trust IMS's JWKS). Start the bank, or set `QUESTION_BANK_ENABLED=false` to serve IMS's own questions table. A session's question list already in the cache is still served.
+The question bank at `QUESTION_BANK_URL` is down, or refused IMS's token (it must trust IMS's JWKS). IMS keeps no questions of its own, so start the bank. From the question bank repository, `docker compose -f compose.yaml -f compose.e2e.yaml up -d` runs both together (IMS on port 8090). To run IMS from here instead, start the bank on another port (`QB_PORT=8081 docker compose up -d question-bank`, with `IMS_JWKS_URI` pointing at this IMS) and set `QUESTION_BANK_URL=http://localhost:8081`: both default to 8080. A session's question list already in the cache is still served.
 
 **Kafka consumer not receiving messages**  
 Check consumer group offset: `docker exec -it {kafka-container} kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group background-job.status-processor`. If lag is 0, messages were consumed. If the consumer never started, check the background job logs.

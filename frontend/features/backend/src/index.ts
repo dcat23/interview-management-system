@@ -13,7 +13,6 @@ export * from './hooks/process/use-create-process';
 export * from './hooks/process/use-lookup-process-technologies';
 export * from './hooks/process/use-processes';
 export * from './hooks/process/use-update-process';
-export * from './hooks/question/use-bulk-create-session-questions';
 export * from './hooks/question/use-export-questions-by-client';
 export * from './hooks/question/use-export-questions-by-topic';
 export * from './hooks/question/use-get-question-by-id';

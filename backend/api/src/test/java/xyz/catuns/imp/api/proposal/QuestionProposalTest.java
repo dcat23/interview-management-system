@@ -1,7 +1,6 @@
 package xyz.catuns.imp.api.proposal;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,8 +11,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -36,6 +33,7 @@ import xyz.catuns.imp.api.proposal.dto.CheckProposalRequest;
 import xyz.catuns.imp.api.proposal.dto.CreateProposalRequest;
 import xyz.catuns.imp.api.proposal.dto.RejectProposalRequest;
 import xyz.catuns.imp.api.questionbank.FakeQuestionBank;
+import xyz.catuns.imp.api.questionbank.FakeQuestionBankConfiguration;
 import xyz.catuns.imp.api.session.entity.InterviewSession;
 import xyz.catuns.imp.api.session.repository.InterviewSessionRepository;
 import xyz.catuns.imp.api.user.entity.User;
@@ -60,23 +58,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /**
  * Question proposals with the question bank on (a fake one): test plan F7 to F21.
  */
-@SpringBootTest(properties = "ims.question-bank.enabled=true")
+@SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, FakeQuestionBankConfiguration.class})
 class QuestionProposalTest {
 
-    static final FakeQuestionBank bank = new FakeQuestionBank();
-
-    @DynamicPropertySource
-    static void bankUrl(DynamicPropertyRegistry registry) {
-        registry.add("spring.http.serviceclient.question-bank.base-url", bank::url);
-    }
-
-    @AfterAll
-    static void stopBank() {
-        bank.stop();
-    }
+    @Autowired FakeQuestionBank bank;
 
     private static final String PASSWORD = "Proposals123!";
     private static final Random RANDOM = new Random();

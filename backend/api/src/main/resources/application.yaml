@@ -149,10 +149,8 @@ jwt:
       - /v3/api-docs/**
       - /error/**
 ims:
-  # Serve questions from the question bank (spring.http.serviceclient.question-bank) instead of
-  # IMS's questions table. See questionbank/QuestionBankProperties.
+  # Questions live in the question bank (spring.http.serviceclient.question-bank).
   question-bank:
-    enabled: ${QUESTION_BANK_ENABLED:false}
     # The bank's events clear cached session question lists (questionbank/QuestionCacheInvalidator).
     # One group for all instances: the cache is shared in Redis. A new group reads the retained
     # events from the start, once: clearing is idempotent, and it may subscribe before the bank has

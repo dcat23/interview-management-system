@@ -14,19 +14,18 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import xyz.catuns.imp.api.TestcontainersConfiguration;
-import xyz.catuns.imp.api.apikey.dto.CreateApiKeyRequest;
 import xyz.catuns.imp.api.auth.dto.LoginRequest;
 import xyz.catuns.imp.api.client.entity.Client;
 import xyz.catuns.imp.api.client.repository.ClientRepository;
 import xyz.catuns.imp.api.process.entity.InterviewProcess;
 import xyz.catuns.imp.api.process.repository.InterviewProcessRepository;
 import xyz.catuns.imp.api.question.dto.CreateQuestionRequest;
-import xyz.catuns.imp.api.question.dto.CreateSessionQuestionItem;
-import xyz.catuns.imp.api.question.dto.CreateSessionQuestionRequest;
 import xyz.catuns.imp.api.question.dto.LinkQuestionRequest;
 import xyz.catuns.imp.api.question.dto.UpdateQuestionRequest;
-import xyz.catuns.imp.api.question.entity.Question;
-import xyz.catuns.imp.api.question.repository.QuestionRepository;
+import xyz.catuns.imp.api.question.repository.SessionQuestionRepository;
+import xyz.catuns.imp.api.question.entity.SessionQuestion;
+import xyz.catuns.imp.api.questionbank.FakeQuestionBank;
+import xyz.catuns.imp.api.questionbank.FakeQuestionBankConfiguration;
 import xyz.catuns.imp.api.session.entity.InterviewSession;
 import xyz.catuns.imp.api.session.repository.InterviewSessionRepository;
 import xyz.catuns.imp.api.user.entity.User;
@@ -45,7 +44,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, FakeQuestionBankConfiguration.class})
 class QuestionControllerTest {
 
     @Autowired MockMvc mockMvc;
@@ -54,7 +53,8 @@ class QuestionControllerTest {
     @Autowired ClientRepository clientRepository;
     @Autowired InterviewProcessRepository processRepository;
     @Autowired InterviewSessionRepository sessionRepository;
-    @Autowired QuestionRepository questionRepository;
+    @Autowired SessionQuestionRepository sessionQuestionRepository;
+    @Autowired FakeQuestionBank bank;
     @Autowired PasswordEncoder passwordEncoder;
 
     private static final String ADMIN_EMAIL         = "q-admin@example.com";
@@ -81,6 +81,7 @@ class QuestionControllerTest {
 
     @BeforeEach
     void setup() throws Exception {
+        bank.reset();
         UUID adminId     = seedUser(ADMIN_EMAIL,      "Q Admin",      ADMIN_PASSWORD,      UserRole.ADMIN).getId();
         UUID marketerId  = seedUser(MARKETER_EMAIL,   "Q Marketer",   MARKETER_PASSWORD,   UserRole.MARKETER).getId();
         supporter1Id     = seedUser(SUPPORTER1_EMAIL, "Q Supporter1", SUPPORTER1_PASSWORD, UserRole.SUPPORTER).getId();
@@ -98,7 +99,7 @@ class QuestionControllerTest {
 
         sessionId = seedSession(processId, supporter1Id).getId();
 
-        seededQuestionId = seedQuestion(clientId, adminId, "Spring IoC", "Technical", "Explain IoC container").getId();
+        seededQuestionId = seedQuestion(clientId, adminId, "Spring IoC", "Technical", "Explain IoC container");
     }
 
     @Nested
@@ -218,13 +219,19 @@ class QuestionControllerTest {
         }
 
         @Test
-        @DisplayName("filter by clientId returns matching questions")
+        @DisplayName("filter by clientId returns the questions asked in that client's sessions")
         void filterByClient() throws Exception {
+            askedInSession(seededQuestionId);
+            UUID notAsked = freshQuestion();
+
             mockMvc.perform(get("/questions")
                             .param("clientId", clientId.toString())
                             .header("Authorization", "Bearer " + adminToken))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data[*].clientId", everyItem(is(clientId.toString()))));
+                    .andExpect(jsonPath("$.data[*].id", hasItem(seededQuestionId.toString())))
+                    .andExpect(jsonPath("$.data[*].id", not(hasItem(notAsked.toString()))))
+                    .andExpect(jsonPath("$.data[*].clientId", everyItem(is(clientId.toString()))))
+                    .andExpect(jsonPath("$.data[*].round", everyItem(is("Round 1"))));
         }
 
         @Test
@@ -274,15 +281,17 @@ class QuestionControllerTest {
             UUID otherClientId = seedClient("Other Corp", "Retail").getId();
             seedQuestion(otherClientId, adminId, "Caching",
                     "Technical", "Explain cache invalidation strategies.");
-            seedQuestion(clientId, adminId, "Caching Basics",
-                    "Technical", "Explain cache invalidation strategies for a CDN.");
+            askedInSession(seedQuestion(clientId, adminId, "Caching Basics",
+                    "Technical", "Explain cache invalidation strategies for a CDN."));
 
             mockMvc.perform(get("/questions")
                             .param("q", "cache invalidation")
                             .param("clientId", clientId.toString())
                             .header("Authorization", "Bearer " + adminToken))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data[*].clientId", everyItem(is(clientId.toString()))));
+                    .andExpect(jsonPath("$.data", hasSize(1)))
+                    .andExpect(jsonPath("$.data[0].topic").value("Caching Basics"))
+                    .andExpect(jsonPath("$.data[0].clientId").value(clientId.toString()));
         }
 
         @Test
@@ -319,7 +328,7 @@ class QuestionControllerTest {
     class UpdateQuestion {
 
         @Test
-        @DisplayName("admin updates question → 200, version incremented, old version saved")
+        @DisplayName("admin updates question → 200, version incremented")
         void adminUpdates() throws Exception {
             var req = new UpdateQuestionRequest("Spring DI Updated", null, "Updated body content");
 
@@ -344,7 +353,7 @@ class QuestionControllerTest {
                             .content(objectMapper.writeValueAsString(req)))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.topic").value("Spring IoC"))
-                    .andExpect(jsonPath("$.round").value("Technical"));
+                    .andExpect(jsonPath("$.body").value("Only body changed"));
         }
 
         @Test
@@ -368,7 +377,7 @@ class QuestionControllerTest {
         @DisplayName("admin soft-deletes question → 204, excluded from active list")
         void adminSoftDeletes() throws Exception {
             UUID qId = seedQuestion(clientId, userRepository.findByEmail(ADMIN_EMAIL).get().getId(),
-                    "To Delete", "Round 2", "Delete me").getId();
+                    "To Delete", "Round 2", "Delete me");
 
             mockMvc.perform(delete("/questions/" + qId)
                             .header("Authorization", "Bearer " + adminToken))
@@ -412,7 +421,7 @@ class QuestionControllerTest {
         @DisplayName("assigned supporter links question → 201")
         void assignedSupporterLinks() throws Exception {
             UUID q2 = seedQuestion(clientId, userRepository.findByEmail(ADMIN_EMAIL).get().getId(),
-                    "JPA N+1", "Technical", "What is N+1?").getId();
+                    "JPA N+1", "Technical", "What is N+1?");
             var req = new LinkQuestionRequest(q2, 2, null);
 
             mockMvc.perform(post("/sessions/" + sessionId + "/questions")
@@ -426,7 +435,7 @@ class QuestionControllerTest {
         @DisplayName("unassigned supporter cannot link → 403")
         void unassignedSupporterForbidden() throws Exception {
             UUID q2 = seedQuestion(clientId, userRepository.findByEmail(ADMIN_EMAIL).get().getId(),
-                    "Docker", "System", "What is Docker?").getId();
+                    "Docker", "System", "What is Docker?");
             var req = new LinkQuestionRequest(q2, 1, null);
 
             mockMvc.perform(post("/sessions/" + sessionId + "/questions")
@@ -452,119 +461,6 @@ class QuestionControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(req)))
                     .andExpect(status().isConflict());
-        }
-    }
-
-    @Nested
-    @DisplayName("POST /sessions/{sessionId}/questions/bulk")
-    class BulkLinkQuestions {
-
-        @Test
-        @DisplayName("all items valid → 201 with 5 CREATED outcomes")
-        void allItemsValid() throws Exception {
-            var req = new CreateSessionQuestionRequest(List.of(
-                    new CreateSessionQuestionItem(clientId, "Topic A", "Round 1", "Body A", 1, null),
-                    new CreateSessionQuestionItem(clientId, "Topic B", "Round 1", "Body B", 2, null),
-                    new CreateSessionQuestionItem(clientId, "Topic C", "Round 1", "Body C", 3, null),
-                    new CreateSessionQuestionItem(clientId, "Topic D", "Round 1", "Body D", 4, null),
-                    new CreateSessionQuestionItem(clientId, "Topic E", "Round 1", "Body E", 5, null)
-            ));
-
-            mockMvc.perform(post("/sessions/" + sessionId + "/questions/bulk")
-                            .header("Authorization", "Bearer " + adminToken)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(req)))
-                    .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.totalItems").value(5))
-                    .andExpect(jsonPath("$.created").value(5))
-                    .andExpect(jsonPath("$.failed").value(0))
-                    .andExpect(jsonPath("$.results[*].outcome", everyItem(is("CREATED"))))
-                    .andExpect(jsonPath("$.results[0].questionId", notNullValue()))
-                    .andExpect(jsonPath("$.results[0].sessionQuestionId", notNullValue()));
-        }
-
-        @Test
-        @DisplayName("one item has an unknown clientId → partial success, rest still created")
-        void oneItemInvalidClient() throws Exception {
-            var req = new CreateSessionQuestionRequest(List.of(
-                    new CreateSessionQuestionItem(clientId, "Topic A", "Round 1", "Body A", 1, null),
-                    new CreateSessionQuestionItem(clientId, "Topic B", "Round 1", "Body B", 2, null),
-                    new CreateSessionQuestionItem(UUID.randomUUID(), "Topic C", "Round 1", "Body C", 3, null),
-                    new CreateSessionQuestionItem(clientId, "Topic D", "Round 1", "Body D", 4, null),
-                    new CreateSessionQuestionItem(clientId, "Topic E", "Round 1", "Body E", 5, null)
-            ));
-
-            mockMvc.perform(post("/sessions/" + sessionId + "/questions/bulk")
-                            .header("Authorization", "Bearer " + adminToken)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(req)))
-                    .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.totalItems").value(5))
-                    .andExpect(jsonPath("$.created").value(4))
-                    .andExpect(jsonPath("$.failed").value(1))
-                    .andExpect(jsonPath("$.results[2].outcome").value("FAILED"))
-                    .andExpect(jsonPath("$.results[2].error", notNullValue()))
-                    .andExpect(jsonPath("$.results[2].questionId").doesNotExist());
-        }
-
-        @Test
-        @DisplayName("assigned supporter can bulk-link → 201")
-        void assignedSupporterAllowed() throws Exception {
-            var req = new CreateSessionQuestionRequest(List.of(
-                    new CreateSessionQuestionItem(clientId, "Topic F", "Round 1", "Body F", 1, null)
-            ));
-
-            mockMvc.perform(post("/sessions/" + sessionId + "/questions/bulk")
-                            .header("Authorization", "Bearer " + supporter1Token)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(req)))
-                    .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.created").value(1));
-        }
-
-        @Test
-        @DisplayName("unassigned supporter cannot bulk-link → 403, per existing isAssignedSupporter restriction")
-        void unassignedSupporterForbidden() throws Exception {
-            var req = new CreateSessionQuestionRequest(List.of(
-                    new CreateSessionQuestionItem(clientId, "Topic G", "Round 1", "Body G", 1, null)
-            ));
-
-            mockMvc.perform(post("/sessions/" + sessionId + "/questions/bulk")
-                            .header("Authorization", "Bearer " + supporter2Token)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(req)))
-                    .andExpect(status().isForbidden());
-        }
-
-        @Test
-        @DisplayName("AI_AGENT key is unscoped — bulk-links to a session not assigned to the issuing supporter → 201")
-        void aiAgentUnscoped() throws Exception {
-            // supporter2 issues the key, but sessionId is assigned to supporter1 — ROLE_AI_AGENT
-            // isn't scoped to the issuing supporter's own assignments, unlike the human SUPPORTER role.
-            String rawKey = issueApiKey(supporter2Token, "agent-key");
-
-            var req = new CreateSessionQuestionRequest(List.of(
-                    new CreateSessionQuestionItem(clientId, "Topic H", "Round 1", "Body H", 1, null)
-            ));
-
-            mockMvc.perform(post("/sessions/" + sessionId + "/questions/bulk")
-                            .header("X-API-Key", rawKey)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(req)))
-                    .andExpect(status().isCreated())
-                    .andExpect(jsonPath("$.created").value(1));
-        }
-
-        @Test
-        @DisplayName("empty batch → 400")
-        void emptyBatchRejected() throws Exception {
-            var req = new CreateSessionQuestionRequest(List.of());
-
-            mockMvc.perform(post("/sessions/" + sessionId + "/questions/bulk")
-                            .header("Authorization", "Bearer " + adminToken)
-                            .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(req)))
-                    .andExpect(status().isBadRequest());
         }
     }
 
@@ -686,22 +582,25 @@ class QuestionControllerTest {
     // first-time state (a first link, version 1 → 2) need a question no other test has touched.
     private UUID freshQuestion() {
         return seedQuestion(clientId, userRepository.findByEmail(ADMIN_EMAIL).get().getId(),
-                "Fresh " + UUID.randomUUID(), "Technical", "Question owned by a single test").getId();
+                "Fresh " + UUID.randomUUID(), "Technical", "Question owned by a single test");
     }
 
-    private Question seedQuestion(UUID clientId, UUID createdBy, String topic, String round, String body) {
-        return questionRepository.findAll().stream()
-                .filter(q -> q.getTopic().equals(topic) && q.getClientId().equals(clientId))
-                .findFirst()
-                .orElseGet(() -> {
-                    Question q = new Question();
-                    q.setClientId(clientId);
-                    q.setTopic(topic);
-                    q.setRound(round);
-                    q.setBody(body);
-                    q.setCreatedBy(createdBy);
-                    return questionRepository.save(q);
-                });
+    /**
+     * A question in the (fake) bank. Client and round come from the sessions a question is linked
+     * to, so they are not stored; {@link #askedInSession} links one to the test's session.
+     */
+    private UUID seedQuestion(UUID clientId, UUID createdBy, String topic, String round, String body) {
+        FakeQuestionBank.Question question = new FakeQuestionBank.Question(UUID.randomUUID(), 1, body,
+                List.of(topic), true, Instant.now(), createdBy);
+        bank.questions.put(question.id(), question);
+        return question.id();
+    }
+
+    private void askedInSession(UUID questionId) {
+        SessionQuestion link = new SessionQuestion();
+        link.setSessionId(sessionId);
+        link.setQuestionId(questionId);
+        sessionQuestionRepository.save(link);
     }
 
     private String login(String email, String password) throws Exception {
@@ -710,14 +609,5 @@ class QuestionControllerTest {
                         .content(objectMapper.writeValueAsString(new LoginRequest(email, password))))
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(response).get("accessToken").asString();
-    }
-
-    private String issueApiKey(String bearerToken, String name) throws Exception {
-        String response = mockMvc.perform(post("/api-keys")
-                        .header("Authorization", "Bearer " + bearerToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new CreateApiKeyRequest(name, 30))))
-                .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("key").asString();
     }
 }

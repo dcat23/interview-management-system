@@ -6,7 +6,6 @@ import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.serialization.ByteArraySerializer;
 import org.apache.kafka.common.serialization.StringSerializer;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,8 +17,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import tools.jackson.databind.JsonNode;
@@ -32,12 +29,10 @@ import xyz.catuns.imp.api.client.repository.ClientRepository;
 import xyz.catuns.imp.api.process.entity.InterviewProcess;
 import xyz.catuns.imp.api.process.repository.InterviewProcessRepository;
 import xyz.catuns.imp.api.question.dto.CreateQuestionRequest;
-import xyz.catuns.imp.api.question.dto.CreateSessionQuestionItem;
-import xyz.catuns.imp.api.question.dto.CreateSessionQuestionRequest;
 import xyz.catuns.imp.api.question.dto.LinkQuestionRequest;
 import xyz.catuns.imp.api.question.dto.UpdateQuestionRequest;
-import xyz.catuns.imp.api.question.repository.QuestionRepository;
 import xyz.catuns.imp.api.questionbank.FakeQuestionBank;
+import xyz.catuns.imp.api.questionbank.FakeQuestionBankConfiguration;
 import xyz.catuns.imp.api.questionbank.QuestionCacheInvalidator;
 import xyz.catuns.imp.api.session.entity.InterviewSession;
 import xyz.catuns.imp.api.session.repository.InterviewSessionRepository;
@@ -60,26 +55,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The question endpoints with {@code ims.question-bank.enabled}: questions live in the bank (a
- * fake one here), links, client and round stay in IMS.
+ * The question endpoints: questions live in the bank (a fake one here), links, client and round
+ * stay in IMS.
  */
-@SpringBootTest(properties = "ims.question-bank.enabled=true")
+@SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, FakeQuestionBankConfiguration.class})
 class BankQuestionsTest {
 
-    static final FakeQuestionBank bank = new FakeQuestionBank();
-
-    @DynamicPropertySource
-    static void bankUrl(DynamicPropertyRegistry registry) {
-        registry.add("spring.http.serviceclient.question-bank.base-url", bank::url);
-    }
-
-    @AfterAll
-    static void stopBank() {
-        bank.stop();
-    }
+    @Autowired FakeQuestionBank bank;
 
     private static final String PASSWORD = "BankQuestions123!";
 
@@ -89,7 +74,6 @@ class BankQuestionsTest {
     @Autowired ClientRepository clientRepository;
     @Autowired InterviewProcessRepository processRepository;
     @Autowired InterviewSessionRepository sessionRepository;
-    @Autowired QuestionRepository questionRepository;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired CircuitBreaker questionBankCircuitBreaker;
     @Autowired KafkaConnectionDetails kafka;
@@ -141,7 +125,6 @@ class BankQuestionsTest {
         FakeQuestionBank.Question stored = bank.questions.get(id);
         assertThat(stored.tags()).containsExactly("spring", "ioc");
         assertThat(stored.createdBy()).isEqualTo(admin.getId());
-        assertThat(questionRepository.existsById(id)).isFalse();
 
         mockMvc.perform(as(adminToken, patch("/questions/" + id),
                         new UpdateQuestionRequest("spring", "Final", "Explain the IoC container and DI.")))
@@ -201,27 +184,6 @@ class BankQuestionsTest {
                 .andReturn().getResponse().getContentAsString();
         assertThat(export).contains("## " + clientName, "### java, concurrency",
                 "- **[Round 1]** Explain the Java memory model.");
-    }
-
-    @Test
-    @DisplayName("an admin's bulk add creates bank questions; a supporter's is refused by the bank")
-    void bulkAddRespectsTheBanksRoles() throws Exception {
-        CreateSessionQuestionRequest request = new CreateSessionQuestionRequest(List.of(
-                new CreateSessionQuestionItem(clientId, "sql", "Round 1", "What is an index?", 1, null)));
-
-        JsonNode refused = json(mockMvc.perform(as(supporterToken, post("/sessions/" + sessionId + "/questions/bulk"), request))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString());
-        assertThat(refused.get("failed").asInt()).isEqualTo(1);
-        assertThat(bank.questions).isEmpty();
-
-        JsonNode added = json(mockMvc.perform(as(adminToken, post("/sessions/" + sessionId + "/questions/bulk"), request))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString());
-        assertThat(added.get("created").asInt()).isEqualTo(1);
-        UUID id = UUID.fromString(added.get("results").get(0).get("questionId").asString());
-        assertThat(bank.questions.get(id).tags()).containsExactly("sql");
-        assertThat(questionRepository.existsById(id)).isFalse();
     }
 
     @Test

@@ -3,7 +3,6 @@ package xyz.catuns.imp.api.questionbank;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -23,7 +22,6 @@ import java.util.UUID;
 @Slf4j
 @Component
 @RequiredArgsConstructor
-@ConditionalOnProperty(prefix = "ims.question-bank", name = "enabled", havingValue = "true")
 public class QuestionCacheInvalidator {
 
     public static final String CREATED = "edu.question.created.v1";

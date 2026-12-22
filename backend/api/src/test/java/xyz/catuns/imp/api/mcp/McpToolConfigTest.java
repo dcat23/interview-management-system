@@ -37,7 +37,7 @@ class McpToolConfigTest {
             "get_session", "list_session_questions", "check_new_questions", "list_session_proposals");
 
     private static final List<String> WRITE_TOOL_NAMES = List.of(
-            "add_questions_to_session", "link_existing_question", "propose_questions");
+            "link_existing_question", "propose_questions");
 
     private final McpToolConfig config = new McpToolConfig();
 
@@ -57,14 +57,13 @@ class McpToolConfigTest {
     }
 
     @Test
-    void exposesAllElevenTools() {
+    void exposesAllTenTools() {
         List<McpServerFeatures.SyncToolSpecification> tools = syncTools();
 
         assertThat(tools).extracting(spec -> spec.tool().name())
                 .containsExactlyInAnyOrder("search_clients", "search_sessions", "search_questions",
                         "search_candidates", "get_session", "list_session_questions",
-                        "add_questions_to_session", "link_existing_question",
-                        "check_new_questions", "propose_questions", "list_session_proposals");
+                        "link_existing_question", "check_new_questions", "propose_questions", "list_session_proposals");
     }
 
     @Test
@@ -79,7 +78,7 @@ class McpToolConfigTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "add_questions_to_session", "propose_questions" })
+    @ValueSource(strings = { "propose_questions", "check_new_questions" })
     @SuppressWarnings("unchecked")
     void optionalItemFieldsAreNotRequired(String toolName) {
         Map<String, Object> schema = syncTools().stream()
@@ -105,7 +104,7 @@ class McpToolConfigTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "add_questions_to_session", "link_existing_question", "propose_questions" })
+    @ValueSource(strings = { "link_existing_question", "propose_questions" })
     void writeToolsAreNotAnnotatedReadOnly(String toolName) {
         McpSchema.ToolAnnotations annotations = annotationsFor(toolName);
 

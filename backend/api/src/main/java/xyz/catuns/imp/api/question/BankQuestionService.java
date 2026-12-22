@@ -13,7 +13,6 @@ import xyz.catuns.imp.api.question.repository.SessionQuestionRepository;
 import xyz.catuns.imp.api.questionbank.QuestionBank;
 import xyz.catuns.imp.api.questionbank.QuestionBankClient;
 import xyz.catuns.imp.api.questionbank.QuestionBankException;
-import xyz.catuns.imp.api.questionbank.QuestionBankProperties;
 import xyz.catuns.imp.api.questionbank.dto.BankQuestion;
 import xyz.catuns.imp.api.questionbank.dto.BankSearchPage;
 import xyz.catuns.imp.api.questionbank.dto.QuestionBodyRequest;
@@ -35,9 +34,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The question module's reads and writes against the question bank, used by the IMS services
- * while {@code ims.question-bank.enabled} is on. Callers keep their own authorization; the bank
- * checks again with the caller's identity.
+ * The question module's reads and writes against the question bank, which holds every question's
+ * text and tags. Callers keep their own authorization; the bank checks again with the caller's
+ * identity.
  * <p>
  * IMS's question shape is kept, mapped this way:
  * <ul>
@@ -56,14 +55,9 @@ public class BankQuestionService {
     static final int CLIENT_SEARCH_LIMIT = 1000;
     private static final int BANK_PAGE_MAX = 100;
 
-    private final QuestionBankProperties properties;
     private final QuestionBankClient client;
     private final QuestionBank questionBank;
     private final SessionQuestionRepository sessionQuestionRepository;
-
-    public boolean enabled() {
-        return properties.enabled();
-    }
 
     /**
      * Active questions, optionally for one client (asked in its sessions), with a topic (all its
