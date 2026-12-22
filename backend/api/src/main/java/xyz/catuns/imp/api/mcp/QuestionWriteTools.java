@@ -34,8 +34,10 @@ public class QuestionWriteTools {
     @Tool(name = "add_questions_to_session", description = "Create one or more new questions and link them to "
             + "an interview session in a single call. Each item is created and linked independently: one "
             + "malformed item (missing fields, unknown clientId) is reported as a FAILED result without "
-            + "discarding the rest of the batch. Call search_questions first to avoid creating a duplicate of "
-            + "a question that already exists — link it with link_existing_question instead.")
+            + "discarding the rest of the batch. Prefer propose_questions, which checks for client names and "
+            + "sends new questions for review; when the question bank is on, this tool's creates are refused "
+            + "for AI agents. Call search_questions first to avoid creating a duplicate of a question that "
+            + "already exists — link it with link_existing_question instead.")
     public SessionQuestionBulkSummaryResponse addQuestionsToSession(
             @ToolParam(description = "The session's id to link the new questions to.") UUID sessionId,
             @ToolParam(description = "The questions to create and link. Each item needs clientId, topic, round, "

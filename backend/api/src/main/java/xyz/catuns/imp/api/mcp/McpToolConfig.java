@@ -53,20 +53,24 @@ public class McpToolConfig {
 
     private static final Set<String> READ_ONLY_TOOLS = Set.of(
             "search_clients", "search_sessions", "search_questions", "search_candidates",
-            "get_session", "list_session_questions");
+            "get_session", "list_session_questions", "check_new_questions", "list_session_proposals");
 
     /** Pure lookups: no side effects, safe to re-run, don't reach outside our own data. */
     private static final McpSchema.ToolAnnotations READ_ONLY_ANNOTATIONS =
             new McpSchema.ToolAnnotations(null, true, false, true, false, null);
 
-    /** {@code add_questions_to_session} / {@code link_existing_question}: create/link, never delete. */
+    /**
+     * {@code add_questions_to_session}, {@code link_existing_question}, {@code propose_questions}:
+     * create, link or propose, never delete.
+     */
     private static final McpSchema.ToolAnnotations WRITE_ANNOTATIONS =
             new McpSchema.ToolAnnotations(null, false, false, false, false, null);
 
     @Bean
-    ToolCallbackProvider questionCaptureTools(LookupTools lookupTools, QuestionWriteTools questionWriteTools) {
+    ToolCallbackProvider questionCaptureTools(LookupTools lookupTools, QuestionWriteTools questionWriteTools,
+                                              ProposalTools proposalTools) {
         return MethodToolCallbackProvider.builder()
-                .toolObjects(lookupTools, questionWriteTools)
+                .toolObjects(lookupTools, questionWriteTools, proposalTools)
                 .build();
     }
 

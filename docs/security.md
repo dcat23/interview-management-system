@@ -101,7 +101,7 @@ Role is embedded in the JWT and extracted on every request. `@PreAuthorize` anno
 
 A user holding several roles gets the union. A proposer can read their own proposals (`GET /question-proposals/:id`). Approval posts the question to the question bank with the reviewer's own token, so the bank checks the role again (it maps `ROLE_REVIEWER` and `ROLE_ADMIN` to its write roles) and records the reviewer as the author; a supporter's or AI agent's token cannot create bank questions.
 
-`ai_agent` reads are deliberately *not* scoped to the issuing supporter's own assignments (unlike `supporter`), but its write surface is narrower than any human role: only question creation, session-question linking and question proposals, via `X-API-Key` — see [API key authentication](#api-key-authentication).
+`ai_agent` reads are deliberately *not* scoped to the issuing supporter's own assignments (unlike `supporter`), but its write surface is narrower than any human role: only question creation, session-question linking and question proposals (REST, and the MCP tools `check_new_questions`, `propose_questions` and `list_session_proposals`), via `X-API-Key` — see [API key authentication](#api-key-authentication).
 
 ### Service-layer enforcement example
 

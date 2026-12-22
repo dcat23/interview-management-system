@@ -10,6 +10,8 @@ import org.springframework.ai.mcp.server.common.autoconfigure.properties.McpServ
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 import xyz.catuns.imp.api.client.ClientService;
+import xyz.catuns.imp.api.proposal.BulkProposalService;
+import xyz.catuns.imp.api.proposal.QuestionProposalService;
 import xyz.catuns.imp.api.question.QuestionSearchService;
 import xyz.catuns.imp.api.question.SessionQuestionService;
 import xyz.catuns.imp.api.session.InterviewSessionService;
@@ -32,10 +34,10 @@ class McpToolConfigTest {
 
     private static final List<String> READ_ONLY_TOOL_NAMES = List.of(
             "search_clients", "search_sessions", "search_questions", "search_candidates",
-            "get_session", "list_session_questions");
+            "get_session", "list_session_questions", "check_new_questions", "list_session_proposals");
 
     private static final List<String> WRITE_TOOL_NAMES = List.of(
-            "add_questions_to_session", "link_existing_question");
+            "add_questions_to_session", "link_existing_question", "propose_questions");
 
     private final McpToolConfig config = new McpToolConfig();
 
@@ -44,27 +46,41 @@ class McpToolConfigTest {
                 Mockito.mock(InterviewSessionService.class), Mockito.mock(QuestionSearchService.class),
                 Mockito.mock(SessionQuestionService.class));
         QuestionWriteTools questionWriteTools = new QuestionWriteTools(Mockito.mock(SessionQuestionService.class));
+        ProposalTools proposalTools = new ProposalTools(Mockito.mock(QuestionProposalService.class),
+                Mockito.mock(BulkProposalService.class));
 
         ToolCallbackProvider provider = MethodToolCallbackProvider.builder()
-                .toolObjects(lookupTools, questionWriteTools)
+                .toolObjects(lookupTools, questionWriteTools, proposalTools)
                 .build();
 
         return config.syncTools(provider, new McpServerProperties());
     }
 
     @Test
-    void exposesAllEightTools() {
+    void exposesAllElevenTools() {
         List<McpServerFeatures.SyncToolSpecification> tools = syncTools();
 
         assertThat(tools).extracting(spec -> spec.tool().name())
                 .containsExactlyInAnyOrder("search_clients", "search_sessions", "search_questions",
                         "search_candidates", "get_session", "list_session_questions",
-                        "add_questions_to_session", "link_existing_question");
+                        "add_questions_to_session", "link_existing_question",
+                        "check_new_questions", "propose_questions", "list_session_proposals");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void proposedQuestionSchemaDescribesItsFields() {
+        Map<String, Object> schema = syncTools().stream()
+                .filter(spec -> spec.tool().name().equals("propose_questions"))
+                .findFirst().orElseThrow().tool().inputSchema();
+
+        assertThat((List<Object>) schema.get("required")).containsExactlyInAnyOrder("sessionId", "questions");
+        assertThat(schema.toString()).contains("body", "tags", "notes", "displayOrder", "put them in notes");
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "search_clients", "search_sessions", "search_questions", "search_candidates",
-            "get_session", "list_session_questions" })
+            "get_session", "list_session_questions", "check_new_questions", "list_session_proposals" })
     void readOnlyToolsAreAnnotatedReadOnly(String toolName) {
         McpSchema.ToolAnnotations annotations = annotationsFor(toolName);
 
@@ -74,7 +90,7 @@ class McpToolConfigTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "add_questions_to_session", "link_existing_question" })
+    @ValueSource(strings = { "add_questions_to_session", "link_existing_question", "propose_questions" })
     void writeToolsAreNotAnnotatedReadOnly(String toolName) {
         McpSchema.ToolAnnotations annotations = annotationsFor(toolName);
 

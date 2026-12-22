@@ -32,9 +32,12 @@ spring:
         protocol: sse
         instructions: >
           Tools for looking up interview clients, candidates, sessions, and existing questions,
-          and for capturing new interview questions directly onto the active session. Search
-          before creating: use search_questions/list_session_questions to check for an existing
-          match, and link_existing_question instead of add_questions_to_session when one is found.
+          and for capturing interview questions onto the active session. Link an existing
+          question with link_existing_question when one matches (search_questions,
+          list_session_questions). For new questions call check_new_questions, then
+          propose_questions: a reviewer approves them into the question bank, and
+          list_session_proposals shows what waits or was rejected. Keep client names out of
+          question text and tags; put client details in notes.
         sse-endpoint: /mcp/sse
         sse-message-endpoint: /mcp/message
         # Spring AI's default ToolCallbackConverterAutoConfiguration builds McpSchema.Tool

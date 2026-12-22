@@ -235,6 +235,8 @@ Each tool is a thin adapter straight onto the existing service layer, in-process
 | `get_session`            | `GET /sessions/:id`                        | Fetch one session by id.                                               |
 | `search_questions`       | `GET /questions?q=`                        | Full-text, optionally scoped to a `clientId`. Capped at 20.            |
 | `list_session_questions` | `GET /sessions/:id/questions`              | All questions already linked to a session, in display order.           |
+| `check_new_questions`    | `POST /question-proposals/bulk/check`      | Up to 100 drafts: close questions, client-name hits and the proposed action per draft. Saves nothing. |
+| `list_session_proposals` | `GET /sessions/:id/question-proposals`     | The session's proposals, newest first: pending, approved or rejected with the reason. |
 
 ### Write tools
 
@@ -242,8 +244,9 @@ Each tool is a thin adapter straight onto the existing service layer, in-process
 |---------------------------|-----------------------------------------------|------------------------------------------------------------------------|
 | `add_questions_to_session` | `POST /sessions/:id/questions/bulk`         | Creates and links a batch in one call; per-item partial success, same as the REST endpoint. |
 | `link_existing_question`   | `POST /sessions/:id/questions`              | Links a question already in the bank — call `search_questions` first to avoid a duplicate. |
+| `propose_questions`        | `POST /question-proposals/bulk` (every row `PROPOSE`) | Sends up to 100 new questions for review; per-question outcome. A reviewer approves them into the bank, and each is linked to the session then. |
 
-Tool descriptions steer the agent to search before creating: `search_questions`/`list_session_questions` to check for an existing match, `link_existing_question` over `add_questions_to_session` when one is found.
+Tool descriptions and the server instructions steer the agent to link an existing question when one matches, and otherwise to `check_new_questions` then `propose_questions`, keeping client details in notes. `add_questions_to_session` still creates directly; with the question bank on, the bank refuses its creates for agents.
 
 ---
 
