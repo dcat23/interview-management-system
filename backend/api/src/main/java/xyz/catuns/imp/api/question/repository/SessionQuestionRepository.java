@@ -14,6 +14,9 @@ public interface SessionQuestionRepository extends JpaRepository<SessionQuestion
     Optional<SessionQuestion> findBySessionIdAndQuestionId(UUID sessionId, UUID questionId);
     boolean existsBySessionIdAndQuestionId(UUID sessionId, UUID questionId);
 
+    @Query("select distinct sq.sessionId from SessionQuestion sq where sq.questionId = :questionId")
+    List<UUID> findSessionIdsByQuestionId(@Param("questionId") UUID questionId);
+
     /** Where each question was asked: client and round come from the session, not the question. */
     @Query("""
             select distinct new xyz.catuns.imp.api.question.repository.QuestionUse(sq.questionId, p.clientId, s.round)

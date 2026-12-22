@@ -1,11 +1,17 @@
 package xyz.catuns.imp.api.question;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerConfig;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.ByteArraySerializer;
+import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -32,6 +38,7 @@ import xyz.catuns.imp.api.question.dto.LinkQuestionRequest;
 import xyz.catuns.imp.api.question.dto.UpdateQuestionRequest;
 import xyz.catuns.imp.api.question.repository.QuestionRepository;
 import xyz.catuns.imp.api.questionbank.FakeQuestionBank;
+import xyz.catuns.imp.api.questionbank.QuestionCacheInvalidator;
 import xyz.catuns.imp.api.session.entity.InterviewSession;
 import xyz.catuns.imp.api.session.repository.InterviewSessionRepository;
 import xyz.catuns.imp.api.user.entity.User;
@@ -41,6 +48,7 @@ import xyz.catuns.imp.api.user.repository.UserRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -84,6 +92,7 @@ class BankQuestionsTest {
     @Autowired QuestionRepository questionRepository;
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired CircuitBreaker questionBankCircuitBreaker;
+    @Autowired KafkaConnectionDetails kafka;
 
     private User admin;
     private User supporter;
@@ -246,6 +255,54 @@ class BankQuestionsTest {
         mockMvc.perform(get("/sessions/" + sessionId + "/questions").header("Authorization", "Bearer " + supporterToken))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("QUESTION_BANK_UNAVAILABLE"));
+    }
+
+    @Test
+    @DisplayName("a bank event clears the cached lists of the sessions that use the question")
+    void bankEventsClearCachedSessionLists() throws Exception {
+        UUID id = bankQuestion("Explain CQRS.", "architecture");
+        UUID untouched = bankQuestion("Explain event sourcing.", "architecture");
+        UUID otherSession = session(sessionRepository.findById(sessionId).orElseThrow().getProcessId(), "Round 2");
+        for (UUID[] link : new UUID[][]{{sessionId, id}, {otherSession, untouched}}) {
+            mockMvc.perform(as(adminToken, post("/sessions/" + link[0] + "/questions"), new LinkQuestionRequest(link[1], 1, null)))
+                    .andExpect(status().isCreated());
+        }
+        assertThat(sessionBody(sessionId)).isEqualTo("Explain CQRS.");
+        assertThat(sessionBody(otherSession)).isEqualTo("Explain event sourcing.");
+
+        // Edited in the bank by another system: IMS serves its cached text until the event arrives.
+        bankEdit(id, "Explain CQRS and when not to use it.");
+        bankEdit(untouched, "Explain event sourcing, edited.");
+        assertThat(sessionBody(sessionId)).isEqualTo("Explain CQRS.");
+
+        Map<String, Object> config = Map.of(
+                ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, String.join(",", kafka.getBootstrapServers()),
+                ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class,
+                ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, ByteArraySerializer.class);
+        try (KafkaProducer<String, byte[]> producer = new KafkaProducer<>(config)) {
+            // The value is the bank's Avro; IMS reads only the key.
+            producer.send(new ProducerRecord<>(QuestionCacheInvalidator.VERSION_CREATED, id.toString(), new byte[]{0, 0, 0, 0, 1})).get();
+            producer.send(new ProducerRecord<>(QuestionCacheInvalidator.RETIRED, "not-a-uuid", new byte[0])).get();
+        }
+
+        long deadline = System.currentTimeMillis() + 30_000;
+        while (!sessionBody(sessionId).equals("Explain CQRS and when not to use it.")) {
+            assertThat(System.currentTimeMillis()).as("cache cleared within 30 s").isLessThan(deadline);
+            Thread.sleep(250);
+        }
+        assertThat(sessionBody(otherSession)).isEqualTo("Explain event sourcing.");
+    }
+
+    private String sessionBody(UUID session) throws Exception {
+        return json(mockMvc.perform(get("/sessions/" + session + "/questions").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString()).get(0).get("body").asString();
+    }
+
+    private void bankEdit(UUID id, String body) {
+        FakeQuestionBank.Question q = bank.questions.get(id);
+        bank.questions.put(id, new FakeQuestionBank.Question(id, q.version() + 1, body, q.tags(), true,
+                q.createdAt(), q.createdBy()));
     }
 
     private UUID bankQuestion(String body, String... tags) {

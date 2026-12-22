@@ -150,6 +150,13 @@ ims:
   # IMS's questions table. See questionbank/QuestionBankProperties.
   question-bank:
     enabled: ${QUESTION_BANK_ENABLED:false}
+    # The bank's events clear cached session question lists (questionbank/QuestionCacheInvalidator).
+    # One group for all instances: the cache is shared in Redis. A new group reads the retained
+    # events from the start, once: clearing is idempotent, and it may subscribe before the bank has
+    # created its topics.
+    events:
+      group-id: ${QUESTION_BANK_EVENTS_GROUP:ims-question-cache}
+      auto-offset-reset: earliest
   jwt:
     # PEM of the RSA signing key. Required unless ims.jwt.ephemeral-key is true.
     private-key: ${JWT_PRIVATE_KEY:}
