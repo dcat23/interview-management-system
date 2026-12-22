@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { BookOpenIcon, Loader2Icon, PlusIcon, SearchIcon } from 'lucide-react';
-import type { InterviewSession, Question, SessionQuestion } from '@feature/base/server';
+import { BookOpenIcon, ClockIcon, Loader2Icon, PlusIcon, SearchIcon, XCircleIcon } from 'lucide-react';
+import type { InterviewSession, ProposalMatch, Question, SessionQuestion } from '@feature/base/server';
 import {
-  bulkCreateSessionQuestionsAction,
   getQuestionByIdAction,
   getQuestionsAction,
+  getSessionProposalsAction,
   getSessionQuestionsAction,
   linkQuestionAction,
   unlinkQuestionAction,
@@ -25,9 +25,9 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../ui/common/tabs';
 import { Button } from '../ui/common/button';
 import { Input } from '../ui/common/input';
-import { Textarea } from '../ui/common/textarea';
 import { Badge } from '../ui/common/badge';
 import { SortableList, SortableListItem, type Item } from '../ui/common/sortable-list';
+import { ProposeQuestionForm } from './propose-question-form';
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -49,9 +49,6 @@ export function SessionQuestionsDialog({ session }: Props) {
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const [body, setBody] = useState('');
-  const [notes, setNotes] = useState('');
 
   const { data: clientsPage } = useClients();
   const clientId = useMemo(
@@ -98,6 +95,21 @@ export function SessionQuestionsDialog({ session }: Props) {
     enabled: open,
   });
 
+  // Proposals still waiting for a reviewer, and rejections with their reasons. Approved ones are
+  // linked questions by then.
+  const proposalsQuery = useQuery({
+    queryKey: ['session-proposals', session.id],
+    queryFn: async () => {
+      const response = await getSessionProposalsAction(session.id);
+      if (!response.success) {
+        toast.error(response.message ?? 'Failed to load questions waiting for review');
+        return [];
+      }
+      return response.data.filter((proposal) => proposal.status !== 'APPROVED');
+    },
+    enabled: open,
+  });
+
   useEffect(() => {
     if (open && sessionQuestionsQuery.data && !seededRef.current) {
       seededRef.current = true;
@@ -112,8 +124,6 @@ export function SessionQuestionsDialog({ session }: Props) {
       setItems([]);
       setQuery('');
       setDebouncedQuery('');
-      setBody('');
-      setNotes('');
     }
   }
 
@@ -173,63 +183,29 @@ export function SessionQuestionsDialog({ session }: Props) {
     });
   };
 
-  function handleLink(question: Question) {
-    if (isMutating || linkedQuestionIds.has(question.id)) return;
-    startMutation(async () => {
-      const response = await linkQuestionAction(session.id, { questionId: question.id, displayOrder: items.length + 1 });
-      if (response.success && response.data) {
-        setItems((prev) => [...prev, toItem(response.data, question)]);
-        toast.success('Question linked to session');
-      } else {
-        toast.error(response.message ?? 'Failed to link question');
-      }
-    });
+  async function linkQuestion(question: Question) {
+    const response = await linkQuestionAction(session.id, { questionId: question.id, displayOrder: items.length + 1 });
+    if (response.success && response.data) {
+      setItems((prev) => [...prev, toItem(response.data, question)]);
+      toast.success('Question linked to session');
+    } else {
+      toast.error(response.message ?? 'Failed to link question');
+    }
   }
 
-  function handleCreate() {
-    const bodyValue = body.trim();
-    if (!bodyValue) {
-      toast.error('Question text is required.');
-      return;
-    }
-    if (!clientId) {
-      toast.error('Could not resolve the client for this session.');
-      return;
-    }
+  function handleLink(question: Question) {
+    if (isMutating || linkedQuestionIds.has(question.id)) return;
+    startMutation(() => linkQuestion(question));
+  }
+
+  function handleLinkMatch(match: ProposalMatch) {
+    if (isMutating || linkedQuestionIds.has(match.id)) return;
     startMutation(async () => {
-      const response = await bulkCreateSessionQuestionsAction(session.id, {
-        questions: [
-          {
-            clientId,
-            topic: session.technology || 'General',
-            round: session.round,
-            body: bodyValue,
-            notes: notes.trim() || undefined,
-            displayOrder: items.length + 1,
-          },
-        ],
-      });
-      const result = response.data?.results[0];
-      if (response.success && result?.outcome === 'CREATED' && result.questionId && result.sessionQuestionId) {
-        const questionResponse = await getQuestionByIdAction(result.questionId);
-        if (questionResponse.success) {
-          const sessionQuestion: SessionQuestion = {
-            id: result.sessionQuestionId,
-            sessionId: session.id,
-            questionId: result.questionId,
-            displayOrder: items.length + 1,
-            notes: notes.trim() || null,
-            createdAt: new Date().toISOString(),
-            topic: questionResponse.data.topic,
-            body: questionResponse.data.body,
-          };
-          setItems((prev) => [...prev, toItem(sessionQuestion, questionResponse.data)]);
-        }
-        setBody('');
-        setNotes('');
-        toast.success('Question added to session');
+      const response = await getQuestionByIdAction(match.id);
+      if (response.success) {
+        await linkQuestion(response.data);
       } else {
-        toast.error(result?.error ?? response.message ?? 'Failed to create question');
+        toast.error(response.message ?? 'Failed to load the question');
       }
     });
   }
@@ -296,6 +272,34 @@ export function SessionQuestionsDialog({ session }: Props) {
             </p>
           )}
 
+          {(proposalsQuery.data?.length ?? 0) > 0 ? (
+            <div className="mt-4 flex flex-col gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                  Sent for review
+                </span>
+                <span className="font-mono text-xs text-muted-foreground">{proposalsQuery.data?.length}</span>
+              </div>
+              {proposalsQuery.data?.map((proposal) => (
+                <div key={proposal.id} className="flex items-start gap-2 rounded-lg border border-dashed border-border p-3">
+                  {proposal.status === 'REJECTED' ? (
+                    <XCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                  ) : (
+                    <ClockIcon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+                  )}
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p className="text-sm leading-relaxed">{proposal.body}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {proposal.status === 'REJECTED'
+                        ? `Rejected${proposal.rejectionReason ? `: ${proposal.rejectionReason}` : ''}`
+                        : 'Waiting for a reviewer'}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
+
           <Tabs defaultValue="create" className="mt-4">
             <TabsList className="w-full">
               <TabsTrigger value="create" className="flex-1">
@@ -306,41 +310,15 @@ export function SessionQuestionsDialog({ session }: Props) {
               </TabsTrigger>
             </TabsList>
 
-            <TabsContent value="create" className="flex flex-col gap-3 pt-3">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground" htmlFor="new-question-body">
-                  Question
-                </label>
-                <Textarea
-                  id="new-question-body"
-                  value={body}
-                  onChange={(e) => setBody(e.target.value)}
-                  placeholder="What would you like to ask?"
-                  rows={3}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-muted-foreground" htmlFor="new-question-notes">
-                  Description
-                </label>
-                <Textarea
-                  id="new-question-notes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Notes for this session (optional)"
-                  rows={2}
-                />
-              </div>
-              <Button
-                type="button"
-                size="sm"
-                className="self-end"
-                disabled={isMutating || !body.trim()}
-                onClick={handleCreate}
-              >
-                {isMutating ? <Loader2Icon className="animate-spin" /> : <PlusIcon />}
-                Add to session
-              </Button>
+            <TabsContent value="create" className="pt-3">
+              <ProposeQuestionForm
+                session={session}
+                linkedQuestionIds={linkedQuestionIds}
+                nextDisplayOrder={items.length + 1}
+                busy={isMutating}
+                onLinkMatch={handleLinkMatch}
+                onProposed={() => proposalsQuery.refetch()}
+              />
             </TabsContent>
 
             <TabsContent value="search" className="flex flex-col gap-3 pt-3">

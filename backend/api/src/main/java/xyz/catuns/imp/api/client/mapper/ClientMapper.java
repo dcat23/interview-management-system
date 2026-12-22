@@ -21,6 +21,7 @@ public interface ClientMapper {
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "active", constant = "true")
+    @Mapping(target = "nameMatchMode", ignore = true)
     Client toEntity(CreateClientRequest request);
 
     @Mapping(target = "id", ignore = true)

@@ -75,6 +75,7 @@ export * from './components/blocks/site-header';
 export * from './components/admin/user-form-dialog';
 export * from './components/admin/user-role-badge';
 export * from './components/admin/users-table';
+export * from './components/admin/client-name-modes-table';
 
 // marketer
 export * from './components/marketer/awaiting-decision';
@@ -108,6 +109,8 @@ export * from './components/supporter/process-status-badge';
 export * from './components/supporter/profile-settings';
 export * from './components/supporter/question-detail-dialog';
 export * from './components/supporter/questions-browser';
+export * from './components/supporter/propose-question-form';
+export * from './components/reviewer/proposal-review-list';
 export * from './components/supporter/session-feedback';
 export * from './components/supporter/sessions-table';
 export * from './components/supporter/session-status-badge';

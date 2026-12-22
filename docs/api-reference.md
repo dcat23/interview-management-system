@@ -47,6 +47,7 @@ Responses are `application/json`. Errors follow the standard error envelope belo
 | `marketer`  | Marketer                                                                                                                                                 |
 | `supporter` | Interview supporter                                                                                                                                      |
 | `candidate` | Candidate                                                                                                                                                |
+| `reviewer`  | Question reviewer: approves or rejects question proposals; reads questions and clients |
 | `ai_agent`  | MCP-capable AI client authenticated via `X-API-Key` or an API key's bearer JWT, resolved to the issuing supporter's identity — see [API keys](#api-keys) |
 
 ---
@@ -408,7 +409,7 @@ List end clients.
 ```json
 {
   "data": [
-    { "id": "uuid", "name": "string", "industry": "string", "isActive": true }
+    { "id": "uuid", "name": "string", "industry": "string", "nameMatchMode": "BLOCK", "isActive": true }
   ],
   "total": 10,
   "page": 0,
@@ -422,8 +423,10 @@ List end clients.
 
 **Request**
 ```json
-{ "name": "Acme Corp", "industry": "Financial Services" }
+{ "name": "Acme Corp", "industry": "Financial Services", "nameMatchMode": "BLOCK" }
 ```
+
+`nameMatchMode` is optional (`BLOCK` when omitted) and only admins may send it; see [Question proposals](#question-proposals).
 
 **Response `201`** — returns created client object.
 
@@ -433,8 +436,10 @@ List end clients.
 
 **Request** (all fields optional)
 ```json
-{ "name": "string", "industry": "string", "isActive": false }
+{ "name": "string", "industry": "string", "isActive": false, "nameMatchMode": "WARN" }
 ```
+
+Changing `nameMatchMode` is admin-only (`403` for a marketer); sending the current value is not a change.
 
 **Response `200`** — returns updated client object.
 
@@ -1106,6 +1111,147 @@ Unlink a question from a session. The question remains in the bank.
 **Role constraint:** Supporter must be the assigned supporter for this session.
 
 **Response `204`** No content.
+
+---
+
+## Question proposals
+
+New questions enter the question bank through proposals. A supporter (or an admin, or an AI agent) drafts a question for a session; IMS shows close existing questions, so one can be linked instead, and checks the draft for client names. Otherwise the draft waits as `PENDING` until a reviewer approves it, which creates the question in the bank under the reviewer's identity and links it to the session, or rejects it with a reason. The bank holds no approval state.
+
+**Client-name check.** The draft's text and topics are compared with every client's name: whole words, case ignored, any whitespace between a name's words. Notes are not checked; client details belong there. A client's `nameMatchMode` decides what a hit does: `BLOCK` (default) refuses the draft with `422`; `WARN`, for names that are also common words or technologies (Oracle, Target), lets it through and shows it to the reviewer. Admins set the mode (`PATCH /clients/:id`).
+
+**Close questions.** Up to 5 active questions sharing words with the draft, best first. `sameText` marks one whose body equals the draft after trimming, collapsing whitespace and ignoring case. With `ims.question-bank.enabled` off, matches and approved questions use IMS's own question table.
+
+**Proposal object**
+```json
+{
+  "id": "uuid",
+  "sessionId": "uuid",
+  "clientId": "uuid",
+  "clientName": "Acme Corp",
+  "round": "Round 1",
+  "body": "Explain the Java memory model.",
+  "tags": ["java", "concurrency"],
+  "notes": "string | null",
+  "displayOrder": 3,
+  "status": "PENDING | APPROVED | REJECTED",
+  "matches": [{ "id": "uuid", "body": "string | null", "topic": "string | null", "sameText": false }],
+  "clientNameWarnings": [{ "clientId": "uuid", "clientName": "Oracle", "mode": "WARN", "field": "BODY | TAG" }],
+  "proposedBy": { "id": "uuid", "name": "string" },
+  "reviewedBy": { "id": "uuid", "name": "string" },
+  "reviewedAt": "ISO 8601 | null",
+  "rejectionReason": "string | null",
+  "createdQuestionId": "uuid | null",
+  "createdAt": "ISO 8601"
+}
+```
+
+`matches[].body` is null when the question is no longer available, or when the bank is down while proposals are listed.
+
+**`422` client name**
+```json
+{
+  "status": 422,
+  "detail": "The question names a client (Acme Corp). Move client details into the notes.",
+  "code": "CLIENT_NAME_IN_QUESTION",
+  "hits": [{ "clientId": "uuid", "clientName": "Acme Corp", "mode": "BLOCK", "field": "BODY" }]
+}
+```
+
+---
+
+### `POST /question-proposals/check` · `admin` `supporter` `ai_agent`
+
+What submitting the draft would find. Saves nothing.
+
+**Role constraint:** as for `POST /sessions/:id/questions`: a supporter must be assigned to the session.
+
+**Request**
+```json
+{ "sessionId": "uuid", "body": "string", "tags": ["string"] }
+```
+
+**Response `200`**
+```json
+{
+  "matches": [{ "id": "uuid", "body": "string", "topic": "string", "sameText": false }],
+  "clientNameHits": [{ "clientId": "uuid", "clientName": "string", "mode": "BLOCK", "field": "BODY" }],
+  "blocked": true
+}
+```
+
+`blocked` is true when any hit is `BLOCK`.
+
+---
+
+### `POST /question-proposals` · `admin` `supporter` `ai_agent`
+
+Submit a draft for review. Same role constraint as the check.
+
+**Request**
+```json
+{
+  "sessionId": "uuid",
+  "body": "string",
+  "tags": ["string"],
+  "notes": "string (optional)",
+  "displayOrder": 1
+}
+```
+
+`tags` are trimmed, de-duplicated ignoring case, and split on commas; when none are given, the session's technology is used. `notes` and `displayOrder` are used for the session link on approval.
+
+**Response `201`** — the new proposal. **`200`** — the proposal already pending for the same draft in this session (trimmed, whitespace collapsed, case ignored). **`422`** `CLIENT_NAME_IN_QUESTION` — the draft names a `BLOCK` client.
+
+---
+
+### `GET /question-proposals` · `admin` `reviewer`
+
+**Query params:** `status` (`PENDING`, `APPROVED`, `REJECTED`; all when omitted), `page` / `limit`, `sort` (default `createdAt,asc`).
+
+**Response `200`** — pagination envelope of proposal objects.
+
+---
+
+### `GET /sessions/:id/question-proposals` · `admin` `reviewer` `supporter` `ai_agent`
+
+Every proposal for the session, newest first. A supporter must be assigned to the session.
+
+**Response `200`** — array of proposal objects.
+
+---
+
+### `GET /question-proposals/:id` · `admin` `reviewer` `proposer`
+
+**Response `200`** — proposal object. `403` for anyone else.
+
+---
+
+### `POST /question-proposals/:id/approve` · `admin` `reviewer`
+
+Creates the question in the bank as the caller (the bank's `createdBy` and audit name the reviewer), links it to the proposal's session with its notes and display order, and marks the proposal `APPROVED`.
+
+**Request** (optional; each field replaces the draft's)
+```json
+{ "body": "string", "tags": ["string"] }
+```
+
+Edits are checked for client names again (`422`). If the bank refuses or is down, nothing changes and the proposal stays `PENDING`.
+
+**Response `200`** — the approved proposal, with `createdQuestionId`. **`409`** — already approved or rejected.
+
+---
+
+### `POST /question-proposals/:id/reject` · `admin` `reviewer`
+
+**Request**
+```json
+{ "reason": "string" }
+```
+
+Nothing is created; the reason is kept and shown to the proposer.
+
+**Response `200`** — the rejected proposal. **`400`** — blank reason. **`409`** — already reviewed.
 
 ---
 

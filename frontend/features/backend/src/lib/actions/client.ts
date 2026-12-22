@@ -5,11 +5,14 @@ import { toRecord } from '@feature/base/server';
 import api from '../config/client';
 import {
   createClientSchema,
+  updateClientSchema,
   type CreateClientRequest,
   type CreateClientResponse,
   type GetClientByIdResponse,
   type GetClientsRequest,
   type GetClientsResponse,
+  type UpdateClientRequest,
+  type UpdateClientResponse,
 } from '../types/client';
 
 /**
@@ -44,4 +47,18 @@ export const createClient = withApi(async (options: CreateClientRequest) => {
   }
 
   return api.post<CreateClientResponse>('/clients', parsed.data);
+}, {});
+
+/**
+ * [update-client]
+ */
+export const updateClient = withApi(async (options: UpdateClientRequest) => {
+  const parsed = updateClientSchema.safeParse(options);
+
+  if (!parsed.success) {
+    throw parsed.error;
+  }
+
+  const { id, ...body } = parsed.data;
+  return api.patch<UpdateClientResponse>(`/clients/${id}`, body);
 }, {});

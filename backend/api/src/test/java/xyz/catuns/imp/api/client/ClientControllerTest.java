@@ -239,7 +239,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 201 for admin")
         void adminCanCreateClient() throws Exception {
-            CreateClientRequest request = new CreateClientRequest("Acme Corp", "Finance");
+            CreateClientRequest request = new CreateClientRequest("Acme Corp", "Finance", null);
 
             mockMvc.perform(post("/clients")
                             .header("Authorization", "Bearer " + adminToken)
@@ -253,7 +253,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 201 for marketer")
         void marketerCanCreateClient() throws Exception {
-            CreateClientRequest request = new CreateClientRequest("Beta Ltd", "Healthcare");
+            CreateClientRequest request = new CreateClientRequest("Beta Ltd", "Healthcare", null);
 
             mockMvc.perform(post("/clients")
                             .header("Authorization", "Bearer " + marketerToken)
@@ -265,7 +265,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 403 for supporter")
         void supporterCannotCreateClient() throws Exception {
-            CreateClientRequest request = new CreateClientRequest("Gamma Inc", "Retail");
+            CreateClientRequest request = new CreateClientRequest("Gamma Inc", "Retail", null);
 
             mockMvc.perform(post("/clients")
                             .header("Authorization", "Bearer " + supporterToken)
@@ -277,7 +277,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 403 for candidate")
         void candidateCannotCreateClient() throws Exception {
-            CreateClientRequest request = new CreateClientRequest("Delta LLC", "Energy");
+            CreateClientRequest request = new CreateClientRequest("Delta LLC", "Energy", null);
 
             mockMvc.perform(post("/clients")
                             .header("Authorization", "Bearer " + candidateToken)
@@ -304,7 +304,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 200 for admin")
         void adminCanUpdateClient() throws Exception {
-            UpdateClientRequest request = new UpdateClientRequest("Renamed Corp", null, null);
+            UpdateClientRequest request = new UpdateClientRequest("Renamed Corp", null, null, null);
 
             mockMvc.perform(patch("/clients/" + existingClientId)
                             .header("Authorization", "Bearer " + adminToken)
@@ -317,7 +317,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 200 for marketer")
         void marketerCanUpdateClient() throws Exception {
-            UpdateClientRequest request = new UpdateClientRequest(null, "Updated Industry", null);
+            UpdateClientRequest request = new UpdateClientRequest(null, "Updated Industry", null, null);
 
             mockMvc.perform(patch("/clients/" + existingClientId)
                             .header("Authorization", "Bearer " + marketerToken)
@@ -329,7 +329,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 403 for supporter")
         void supporterCannotUpdateClient() throws Exception {
-            UpdateClientRequest request = new UpdateClientRequest("Hacked Name", null, null);
+            UpdateClientRequest request = new UpdateClientRequest("Hacked Name", null, null, null);
 
             mockMvc.perform(patch("/clients/" + existingClientId)
                             .header("Authorization", "Bearer " + supporterToken)
@@ -341,7 +341,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 404 for non-existent client")
         void notFoundForMissingClient() throws Exception {
-            UpdateClientRequest request = new UpdateClientRequest("Name", null, null);
+            UpdateClientRequest request = new UpdateClientRequest("Name", null, null, null);
 
             mockMvc.perform(patch("/clients/" + UUID.randomUUID())
                             .header("Authorization", "Bearer " + adminToken)

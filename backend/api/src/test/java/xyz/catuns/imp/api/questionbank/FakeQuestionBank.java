@@ -172,7 +172,9 @@ public class FakeQuestionBank {
         int size = Integer.parseInt(query.getOrDefault("size", "20"));
         List<Question> found = new ArrayList<>(questions.values().stream()
                 .filter(question -> includeRetired || question.active())
+                // Any word matches; "or" is websearch_to_tsquery's operator, not a word.
                 .filter(question -> q == null || Arrays.stream(q.toLowerCase(Locale.ROOT).split("\\s+"))
+                        .filter(word -> !word.equals("or"))
                         .anyMatch(word -> question.body().toLowerCase(Locale.ROOT).contains(word)))
                 .filter(question -> tags.stream().allMatch(t -> question.tags().stream().anyMatch(t::equalsIgnoreCase)))
                 .sorted((a, b) -> b.createdAt().compareTo(a.createdAt()))

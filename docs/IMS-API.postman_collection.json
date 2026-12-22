@@ -27,7 +27,8 @@
     { "key": "sessionId",    "value": "",                            "type": "string" },
     { "key": "apiKeyId",     "value": "",                            "type": "string" },
     { "key": "apiKey",       "value": "",                            "type": "string" },
-    { "key": "apiKeyBearerToken", "value": "",                       "type": "string" }
+    { "key": "apiKeyBearerToken", "value": "",                       "type": "string" },
+    { "key": "proposalId",   "value": "",                            "type": "string" }
   ],
   "item": [
     {
@@ -507,7 +508,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Acme Corporation\",\n  \"industry\": \"Technology\",\n  \"isActive\": false\n}",
+              "raw": "{\n  \"name\": \"Acme Corporation\",\n  \"industry\": \"Technology\",\n  \"isActive\": false,\n  \"nameMatchMode\": \"WARN\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
@@ -515,7 +516,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["clients", "{{clientId}}"]
             },
-            "description": "Update end client fields. All fields optional.\n\n**Roles:** admin, marketer\n\n**Response:** `200` — returns updated client object."
+            "description": "Update end client fields. All fields optional. Only admins may change `nameMatchMode` (`BLOCK` or `WARN`); see Question Proposals.\n\n**Roles:** admin, marketer\n\n**Response:** `200` — returns updated client object."
           }
         }
       ]
@@ -972,6 +973,123 @@
               "path": ["sessions", "{{sessionId}}", "questions", "{{questionId}}"]
             },
             "description": "Unlink a question from a session. The question remains in the bank.\n\nSupporter must be the assigned supporter for this session.\n\n**Roles:** admin, supporter\n\n**Response:** `204 No Content`"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Question Proposals",
+      "item": [
+        {
+          "name": "Check Proposal",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"body\": \"Explain the Java memory model.\",\n  \"tags\": [\n    \"java\"\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals/check",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals", "check"]
+            },
+            "description": "Close existing questions and client-name hits for a draft. Saves nothing.\n\n**Roles:** admin, supporter (assigned), ai_agent\n\n**Response:** `200` — `matches`, `clientNameHits`, `blocked`."
+          }
+        },
+        {
+          "name": "Submit Proposal",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"body\": \"Explain the Java memory model.\",\n  \"tags\": [\n    \"java\",\n    \"concurrency\"\n  ],\n  \"notes\": \"Follow up on volatile\",\n  \"displayOrder\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals"]
+            },
+            "description": "Submit a draft for review.\n\n**Roles:** admin, supporter (assigned), ai_agent\n\n**Response:** `201` — new proposal; `200` — the one already pending for the same draft in the session; `422` `CLIENT_NAME_IN_QUESTION` — the draft names a BLOCK client."
+          }
+        },
+        {
+          "name": "List Proposals",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals?status=PENDING&page=0&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals"],
+              "query": [{ "key": "status", "value": "PENDING" }, { "key": "page", "value": "0" }, { "key": "limit", "value": "20" }]
+            },
+            "description": "Proposals by status, oldest first by default.\n\n**Roles:** admin, reviewer"
+          }
+        },
+        {
+          "name": "List Session Proposals",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sessionId}}/question-proposals",
+              "host": ["{{baseUrl}}"],
+              "path": ["sessions", "{{sessionId}}", "question-proposals"]
+            },
+            "description": "Every proposal for the session, newest first.\n\n**Roles:** admin, reviewer, supporter (assigned), ai_agent"
+          }
+        },
+        {
+          "name": "Get Proposal",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals/{{proposalId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals", "{{proposalId}}"]
+            },
+            "description": "**Roles:** admin, reviewer, the proposer"
+          }
+        },
+        {
+          "name": "Approve Proposal",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Explain the Java memory model.\",\n  \"tags\": [\n    \"java\",\n    \"concurrency\"\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals/{{proposalId}}/approve",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals", "{{proposalId}}", "approve"]
+            },
+            "description": "Creates the question in the bank as the caller and links it to the proposal's session. Optional `body` and `tags` replace the draft's and are checked again.\n\n**Roles:** admin, reviewer\n\n**Response:** `200` — approved proposal with `createdQuestionId`; `409` — already reviewed."
+          }
+        },
+        {
+          "name": "Reject Proposal",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Duplicate of an existing question\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals/{{proposalId}}/reject",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals", "{{proposalId}}", "reject"]
+            },
+            "description": "Nothing is created; the reason is kept and shown to the proposer.\n\n**Roles:** admin, reviewer\n\n**Response:** `200`; `409` — already reviewed."
           }
         }
       ]

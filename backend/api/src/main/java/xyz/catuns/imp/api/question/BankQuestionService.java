@@ -144,6 +144,11 @@ public class BankQuestionService {
         throw new NotFoundException("Question not found or inactive");
     }
 
+    /** The bank's best {@code limit} active questions for a search query, ranked by the bank. */
+    public List<BankQuestion> search(String q, int limit) {
+        return client.search(q, null, null, false, 0, Math.min(limit, BANK_PAGE_MAX)).items();
+    }
+
     /** Current versions by ID, with tags; IDs the bank does not have are absent. */
     public Map<UUID, BankQuestion> byId(List<UUID> ids) {
         return questionBank.getAll(ids).items().stream()
@@ -204,7 +209,7 @@ public class BankQuestionService {
     }
 
     /** IMS's one topic string as bank tags: comma-separated, trimmed, no blanks or repeats. */
-    static List<String> tags(String topic) {
+    public static List<String> tags(String topic) {
         if (isBlank(topic)) {
             return List.of();
         }
@@ -213,7 +218,7 @@ public class BankQuestionService {
                 .collect(Collectors.toCollection(LinkedHashSet::new)));
     }
 
-    static String topic(List<String> tags) {
+    public static String topic(List<String> tags) {
         return tags == null || tags.isEmpty() ? null : String.join(", ", tags);
     }
 
