@@ -62,7 +62,7 @@ class UserControllerTest {
             user.setName(name);
             user.setEmail(email);
             user.setPassword(passwordEncoder.encode(password));
-            user.setRole(role);
+            user.setRoles(java.util.Set.of(role));
             return userRepository.save(user);
         });
     }
@@ -113,8 +113,8 @@ class UserControllerTest {
                             .header("Authorization", "Bearer " + adminToken)
                             .param("role", "SUPPORTER"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data[*].role").value(org.hamcrest.Matchers.everyItem(
-                            org.hamcrest.Matchers.is("SUPPORTER"))));
+                    .andExpect(jsonPath("$.data[*].roles").value(org.hamcrest.Matchers.everyItem(
+                            org.hamcrest.Matchers.hasItem("SUPPORTER"))));
         }
     }
 
@@ -126,7 +126,7 @@ class UserControllerTest {
         @DisplayName("returns 201 with created user for admin")
         void adminCanCreateUser() throws Exception {
             CreateUserRequest request = new CreateUserRequest(
-                    "New Candidate", "new-candidate@example.com", "NewPassword123!", UserRole.CANDIDATE);
+                    "New Candidate", "new-candidate@example.com", "NewPassword123!", java.util.Set.of(UserRole.CANDIDATE));
 
             mockMvc.perform(post("/users")
                             .header("Authorization", "Bearer " + adminToken)
@@ -134,14 +134,14 @@ class UserControllerTest {
                             .content(objectMapper.writeValueAsString(request)))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.email").value("new-candidate@example.com"))
-                    .andExpect(jsonPath("$.role").value("CANDIDATE"));
+                    .andExpect(jsonPath("$.roles[0]").value("CANDIDATE"));
         }
 
         @Test
         @DisplayName("returns 403 when non-admin tries to create user")
         void nonAdminCannotCreateUser() throws Exception {
             CreateUserRequest request = new CreateUserRequest(
-                    "Another User", "another@example.com", "Password123456!", UserRole.CANDIDATE);
+                    "Another User", "another@example.com", "Password123456!", java.util.Set.of(UserRole.CANDIDATE));
 
             mockMvc.perform(post("/users")
                             .header("Authorization", "Bearer " + supporterToken)
@@ -154,7 +154,7 @@ class UserControllerTest {
         @DisplayName("returns 409 when email already in use")
         void duplicateEmailReturnsConflict() throws Exception {
             CreateUserRequest request = new CreateUserRequest(
-                    "Duplicate", SUPPORTER_EMAIL, "Password123456!", UserRole.CANDIDATE);
+                    "Duplicate", SUPPORTER_EMAIL, "Password123456!", java.util.Set.of(UserRole.CANDIDATE));
 
             mockMvc.perform(post("/users")
                             .header("Authorization", "Bearer " + adminToken)
@@ -167,7 +167,7 @@ class UserControllerTest {
         @DisplayName("returns 400 when password is too short")
         void shortPasswordReturnsValidationError() throws Exception {
             CreateUserRequest request = new CreateUserRequest(
-                    "Short Pass", "shortpass@example.com", "short", UserRole.CANDIDATE);
+                    "Short Pass", "shortpass@example.com", "short", java.util.Set.of(UserRole.CANDIDATE));
 
             mockMvc.perform(post("/users")
                             .header("Authorization", "Bearer " + adminToken)
@@ -180,7 +180,7 @@ class UserControllerTest {
         @DisplayName("returns 400 when email is invalid")
         void invalidEmailReturnsValidationError() throws Exception {
             CreateUserRequest request = new CreateUserRequest(
-                    "Bad Email", "not-an-email", "Password123456!", UserRole.CANDIDATE);
+                    "Bad Email", "not-an-email", "Password123456!", java.util.Set.of(UserRole.CANDIDATE));
 
             mockMvc.perform(post("/users")
                             .header("Authorization", "Bearer " + adminToken)

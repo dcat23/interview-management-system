@@ -637,7 +637,7 @@ class QuestionControllerTest {
             u.setName(name);
             u.setEmail(email);
             u.setPassword(passwordEncoder.encode(password));
-            u.setRole(role);
+            u.setRoles(java.util.Set.of(role));
             return userRepository.save(u);
         });
     }

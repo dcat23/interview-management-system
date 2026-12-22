@@ -152,7 +152,7 @@ public class ScheduleImportService {
         user.setName(name.trim());
         user.setEmail(placeholderEmail(name, emailSuffix));
         user.setPassword(passwordEncoder.encode(UUID.randomUUID().toString()));
-        user.setRole(role);
+        user.setRoles(Set.of(role));
         user.setActive(false);
 
         User saved = userRepository.save(user);
@@ -235,7 +235,7 @@ public class ScheduleImportService {
 
     private UUID resolveCallerSupporterId(Authentication authentication) {
         return userRepository.findByEmail(authentication.getName())
-                .filter(u -> u.getRole() == UserRole.SUPPORTER)
+                .filter(u -> u.hasRole(UserRole.SUPPORTER))
                 .map(User::getId)
                 .orElse(null);
     }

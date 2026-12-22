@@ -22,7 +22,7 @@ public class QuestionSearchService {
     private final QuestionMapper questionMapper;
     private final BankQuestionService bank;
 
-    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','REVIEWER','AI_AGENT')")
     public Page<QuestionResponse> search(String q, UUID clientId, Pageable pageable) {
         if (bank.enabled()) {
             return bank.list(clientId, null, q, pageable);

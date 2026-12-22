@@ -70,12 +70,12 @@ Authenticate and receive tokens.
 {
   "accessToken": "eyJ...",
   "refreshToken": "eyJ...",
-  "role": "supporter",
+  "roles": ["supporter", "reviewer"],
   "expiresIn": 3600
 }
 ```
 
-`role` is always lowercase (e.g., `admin`, `marketer`, `supporter`, `candidate`).
+`roles` lists every role the user holds, lowercase, in the order `candidate`, `marketer`, `supporter`, `admin`, `reviewer`. A user can hold several (for example a supporter who also reviews proposed questions); `candidate` is never combined with another. The access token's `authorities` claim carries the same roles as `ROLE_SUPPORTER`, `ROLE_REVIEWER`, and so on, and every role check accepts any one of them. The web app shows one role's pages at a time and lets the user switch. Roles an admin changes apply at the user's next login.
 
 ---
 
@@ -107,7 +107,7 @@ Invalidate the current refresh token. Access token expires naturally after TTL.
 
 ### `GET /auth/me` · all roles
 
-Returns full profile details for the authenticated user (real `id`, `name`, `email`, `role`, `active`, `createdAt`) — used to enrich a client session with the real user id instead of an email-as-id placeholder.
+Returns full profile details for the authenticated user (real `id`, `name`, `email`, `roles`, `active`, `createdAt`) — used to enrich a client session with the real user id instead of an email-as-id placeholder.
 
 **Response `200`**
 ```json
@@ -115,7 +115,7 @@ Returns full profile details for the authenticated user (real `id`, `name`, `ema
   "id": "uuid",
   "name": "string",
   "email": "string",
-  "role": "supporter",
+  "roles": ["supporter"],
   "active": true,
   "createdAt": "2024-01-15T10:00:00Z"
 }
@@ -256,7 +256,7 @@ List users with optional filters.
 
 | Param | Type | Description |
 |---|---|---|
-| `role` | string | Filter by role (`ADMIN`, `MARKETER`, `SUPPORTER`, `CANDIDATE`) |
+| `role` | string | Users holding this role, among others (`ADMIN`, `MARKETER`, `SUPPORTER`, `CANDIDATE`, `REVIEWER`) |
 | `isActive` | boolean | Default `true` |
 | `page` | int | Default `0` |
 | `limit` | int | Default `20` |
@@ -269,7 +269,7 @@ List users with optional filters.
       "id": "uuid",
       "name": "string",
       "email": "string",
-      "role": "SUPPORTER",
+      "roles": ["SUPPORTER", "REVIEWER"],
       "isActive": true,
       "createdAt": "2024-01-15T10:00:00Z"
     }
@@ -292,9 +292,11 @@ Create a new user.
   "name": "Jane Smith",
   "email": "jane@example.com",
   "password": "string (min 12 chars)",
-  "role": "CANDIDATE | MARKETER | SUPPORTER | ADMIN"
+  "roles": ["SUPPORTER", "REVIEWER"]
 }
 ```
+
+`roles` takes any of `CANDIDATE`, `MARKETER`, `SUPPORTER`, `ADMIN`, `REVIEWER`: at least one, and `CANDIDATE` only on its own (`400` otherwise). `REVIEWER` approves proposed questions; it can read questions and clients.
 
 **Response `201`** — returns created user object.
 
@@ -317,10 +319,12 @@ Update user fields.
 {
   "name": "string",
   "email": "string",
-  "role": "string",
+  "roles": ["SUPPORTER"],
   "isActive": false
 }
 ```
+
+`roles` replaces the user's roles, with the same rules as `POST /users`; omit it to keep them.
 
 **Response `200`** — returns updated user object.
 
@@ -335,7 +339,7 @@ Case-insensitive partial name search, e.g. resolving "the candidate named Sarah"
 | Param   | Type   | Description                                              |
 |---------|--------|------------------------------------------------------------|
 | `query` | string | Required. Partial, case-insensitive match on name.          |
-| `role`  | string | Optional filter (`ADMIN`, `MARKETER`, `SUPPORTER`, `CANDIDATE`). Omit to search all roles. |
+| `role`  | string | Optional filter, matching users who hold it among others (`ADMIN`, `MARKETER`, `SUPPORTER`, `CANDIDATE`, `REVIEWER`). Omit to search all roles. |
 
 Results are capped at 20, sorted by name — not paginated.
 

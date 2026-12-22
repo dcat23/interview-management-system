@@ -66,7 +66,7 @@ class CacheIntegrationTest {
             u.setName("Cache Admin");
             u.setEmail("cache-admin@example.com");
             u.setPassword("$2a$10$irrelevant");
-            u.setRole(UserRole.ADMIN);
+            u.setRoles(java.util.Set.of(UserRole.ADMIN));
             return userRepository.save(u);
         });
         adminId = admin.getId();
@@ -76,7 +76,7 @@ class CacheIntegrationTest {
             u.setName("Cache Supporter");
             u.setEmail("cache-supporter@example.com");
             u.setPassword("$2a$10$irrelevant");
-            u.setRole(UserRole.SUPPORTER);
+            u.setRoles(java.util.Set.of(UserRole.SUPPORTER));
             return userRepository.save(u);
         });
 
@@ -95,7 +95,7 @@ class CacheIntegrationTest {
             u.setName("Cache Candidate");
             u.setEmail("cache-candidate@example.com");
             u.setPassword("$2a$10$irrelevant");
-            u.setRole(UserRole.CANDIDATE);
+            u.setRoles(java.util.Set.of(UserRole.CANDIDATE));
             return userRepository.save(u);
         });
 

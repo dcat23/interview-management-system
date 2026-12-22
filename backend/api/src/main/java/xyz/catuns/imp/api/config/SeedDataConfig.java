@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import xyz.catuns.imp.api.config.properties.SeedDataProperties;
 import xyz.catuns.imp.api.user.dto.CreateUserRequest;
 import xyz.catuns.imp.api.user.entity.User;
+import xyz.catuns.imp.api.user.entity.UserRoles;
 import xyz.catuns.imp.api.user.mapper.UserMapper;
 import xyz.catuns.imp.api.user.repository.UserRepository;
 
@@ -38,12 +39,13 @@ public class SeedDataConfig implements CommandLineRunner {
                     seedUser.name(),
                     seedUser.email(),
                     seedUser.password(),
-                    seedUser.role()
+                    seedUser.roles()
             );
             User user = userMapper.toEntity(request);
+            user.setRoles(UserRoles.validate(request.roles()));
             user.setPassword(passwordEncoder.encode(seedUser.password()));
             userRepository.save(user);
-            log.info("Seed user created: {} [{}]", seedUser.email(), seedUser.role());
+            log.info("Seed user created: {} [{}]", seedUser.email(), seedUser.roles());
         }
     }
 }

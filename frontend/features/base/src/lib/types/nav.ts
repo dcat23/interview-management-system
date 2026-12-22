@@ -58,6 +58,10 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
         settingsNav('marketer'),
     ],
     supporter,
+    // Proposal review joins this view with question_proposals.
+    reviewer: [
+        { name: 'Questions', href: '/reviewer/questions', icon: 'book-open' },
+    ],
     admin: [
         { name: 'Users', href: '/admin/users', icon: 'users' },
         { name: 'Processes', href: '/admin/processes', icon: 'briefcase' },

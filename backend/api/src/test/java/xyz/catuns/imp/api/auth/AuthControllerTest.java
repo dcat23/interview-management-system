@@ -49,7 +49,7 @@ class AuthControllerTest {
             user.setName("Auth Tester");
             user.setEmail(EMAIL);
             user.setPassword(passwordEncoder.encode(PASSWORD));
-            user.setRole(UserRole.SUPPORTER);
+            user.setRoles(java.util.Set.of(UserRole.SUPPORTER));
             userRepository.save(user);
         }
     }
@@ -67,7 +67,7 @@ class AuthControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.accessToken").isNotEmpty())
                     .andExpect(jsonPath("$.refreshToken").isNotEmpty())
-                    .andExpect(jsonPath("$.role").value("supporter"))
+                    .andExpect(jsonPath("$.roles[0]").value("supporter"))
                     .andExpect(jsonPath("$.expiration").isNumber());
         }
 

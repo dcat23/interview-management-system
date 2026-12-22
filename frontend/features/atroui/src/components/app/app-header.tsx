@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRef, useState } from 'react';
-import { Menu, X, LogOut } from 'lucide-react';
+import { Menu, X, LogOut, Check } from 'lucide-react';
 import { DynamicIcon } from 'lucide-react/dynamic';
 
 import { cn } from '../../lib/ui/utils';
@@ -17,7 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '../ui/common/dropdown-menu';
-import { signOutAction } from '@feature/auth';
+import { signOutAction, switchRoleAction } from '@feature/auth';
 import { ROLE_HOME, type Role } from '@feature/auth';
 import { ROLE_NAV, getCurrentPage } from '@feature/base/server';
 import { CommandMenu02 } from '../command-menu-02';
@@ -25,7 +25,30 @@ import { PROJECT_NAME } from '../../lib/constants/metadata';
 
 interface Props {
   email?: string | null;
+  /** The role view shown */
   role: Role;
+  /** Every role the user holds; a switcher appears when there are several */
+  roles: Role[];
+}
+
+function roleLabel(role: Role) {
+  return role.charAt(0).toUpperCase() + role.slice(1);
+}
+
+// Same hidden-form pattern as SignOutMenuItem: switchRoleAction redirects to
+// the role's home by throwing, which only works from a real form action.
+function SwitchRoleMenuItem({ role, current }: { role: Role; current: boolean }) {
+  const formRef = useRef<HTMLFormElement>(null);
+  return (
+    <DropdownMenuItem
+      disabled={current}
+      onSelect={() => formRef.current?.requestSubmit()}
+    >
+      <form ref={formRef} action={switchRoleAction.bind(null, role)} className="hidden" />
+      <Check className={cn('size-4', current ? 'opacity-100' : 'opacity-0')} />
+      {roleLabel(role)} view
+    </DropdownMenuItem>
+  );
 }
 
 function initials(email: string) {
@@ -51,7 +74,7 @@ function SignOutMenuItem() {
   );
 }
 
-export function AppHeader({ email, role }: Props) {
+export function AppHeader({ email, role, roles }: Props) {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -59,6 +82,7 @@ export function AppHeader({ email, role }: Props) {
   const homeHref = ROLE_HOME[role];
   const currentPage = getCurrentPage(pathname, navigation);
   const label = email ?? '';
+  const canSwitch = roles.length > 1;
 
   return (
     <header className="sticky top-0 z-50 border-b border-border/50 bg-background/80 backdrop-blur-xl">
@@ -113,6 +137,14 @@ export function AppHeader({ email, role }: Props) {
                 </span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              {canSwitch && (
+                <>
+                  {roles.map((r) => (
+                    <SwitchRoleMenuItem key={r} role={r} current={r === role} />
+                  ))}
+                  <DropdownMenuSeparator />
+                </>
+              )}
               <SignOutMenuItem />
             </DropdownMenuContent>
           </DropdownMenu>
@@ -188,6 +220,26 @@ export function AppHeader({ email, role }: Props) {
                 </p>
               </div>
             </div>
+
+            {canSwitch && (
+              <div className="mt-2 flex flex-col gap-1">
+                {roles.map((r) => (
+                  <form key={r} action={switchRoleAction.bind(null, r)}>
+                    <button
+                      type="submit"
+                      disabled={r === role}
+                      className={cn(
+                        'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-sm',
+                        r === role ? 'bg-primary/10 text-primary' : 'text-foreground hover:bg-muted',
+                      )}
+                    >
+                      <Check className={cn('h-4 w-4', r === role ? 'opacity-100' : 'opacity-0')} />
+                      {roleLabel(r)} view
+                    </button>
+                  </form>
+                ))}
+              </div>
+            )}
 
             <form action={signOutAction}>
               <button

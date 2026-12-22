@@ -3,17 +3,21 @@ app:
     users:
       - name: Admin
         email: admin@system.local
-        role: ADMIN
+        roles: [ADMIN]
         password: "Password1!"
       - name: Candidate
         email: candidate@system.local
-        role: CANDIDATE
+        roles: [CANDIDATE]
         password: "Password1!"
       - name: Marketer
         email: marketer@system.local
-        role: MARKETER
+        roles: [MARKETER]
         password: "Password1!"
       - name: Supporter
         email: supporter@system.local
-        role: SUPPORTER
+        roles: [SUPPORTER]
+        password: "Password1!"
+      - name: Reviewer
+        email: reviewer@system.local
+        roles: [SUPPORTER, REVIEWER]
         password: "Password1!"

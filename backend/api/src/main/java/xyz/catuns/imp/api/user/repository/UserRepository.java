@@ -1,6 +1,8 @@
 package xyz.catuns.imp.api.user.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.query.Param;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 import xyz.catuns.imp.api.user.entity.User;
@@ -17,7 +19,10 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 
     boolean existsByEmail(String email);
 
-    List<User> findByRole(UserRole role);
+    /** Users holding the role, among others. */
+    @Query("select distinct u from User u join u.roles r where r = :role")
+    List<User> findByRole(@Param("role") UserRole role);
 
-    List<User> findByRoleAndActiveTrue(UserRole role);
+    @Query("select distinct u from User u join u.roles r where r = :role and u.active = true")
+    List<User> findByRoleAndActiveTrue(@Param("role") UserRole role);
 }

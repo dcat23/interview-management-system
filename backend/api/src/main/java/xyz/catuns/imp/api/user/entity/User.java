@@ -13,7 +13,8 @@ import org.springframework.security.core.userdetails.UserDetails;
 
 import java.time.Instant;
 import java.util.Collection;
-import java.util.List;
+import java.util.EnumSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -48,16 +49,28 @@ public class User implements UserDetails {
     @Column(name = "name", nullable = false)
     private String name;
 
+    /** At least one. CANDIDATE is never combined with another role (see UserRoles). */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "user_roles", joinColumns = @JoinColumn(name = "user_id"))
     @Type(UserRoleType.class)
     @Column(name = "role", nullable = false)
-    private UserRole role;
+    private Set<UserRole> roles = EnumSet.noneOf(UserRole.class);
 
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return role == null ? List.of() : List.of(new SimpleGrantedAuthority("ROLE_" + role.name()));
+        return roles.stream().sorted().map(r -> new SimpleGrantedAuthority(r.authority())).toList();
+    }
+
+    public boolean hasRole(UserRole role) {
+        return roles.contains(role);
+    }
+
+    /** Replaces the roles; copied so the entity never holds the caller's set. */
+    public void setRoles(Collection<UserRole> roles) {
+        this.roles = roles.isEmpty() ? EnumSet.noneOf(UserRole.class) : EnumSet.copyOf(roles);
     }
 
     /** The login name, and the token subject: IMS code reads the authentication name as the email. */

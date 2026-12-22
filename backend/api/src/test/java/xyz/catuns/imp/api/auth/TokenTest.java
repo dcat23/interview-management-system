@@ -168,7 +168,7 @@ class TokenTest {
             user.setName("Token Tester");
             user.setEmail(email);
             user.setPassword(passwordEncoder.encode(PASSWORD));
-            user.setRole(UserRole.SUPPORTER);
+            user.setRoles(java.util.Set.of(UserRole.SUPPORTER));
             user.setActive(active);
             userRepository.save(user);
         }

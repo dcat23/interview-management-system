@@ -1,7 +1,9 @@
 'use server';
 
 import { ApiError, type ApiResponse } from '@next-feature/client';
-import { signIn, signOut } from '../auth';
+import { redirect } from 'next/navigation';
+import { auth, signIn, signOut, updateSession } from '../auth';
+import { ROLE_HOME, type Role } from '../constants/roles';
 import { loginSchema, type LoginRequest } from '../types/auth';
 
 /**
@@ -52,4 +54,16 @@ export async function loginFormAction(
  */
 export async function signOutAction(): Promise<void> {
   await signOut({ redirectTo: '/login' });
+}
+
+/**
+ * Shows another of the user's roles: its pages and navigation. Only a role
+ * the user holds is accepted (checked again in the jwt callback). Roles an
+ * admin grants later appear at the next sign-in.
+ */
+export async function switchRoleAction(role: Role): Promise<void> {
+  const session = await auth();
+  if (!session?.user?.roles?.includes(role)) return;
+  await updateSession({ user: { role } });
+  redirect(ROLE_HOME[role]);
 }

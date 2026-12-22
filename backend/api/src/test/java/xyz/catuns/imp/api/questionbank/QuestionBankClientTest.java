@@ -256,7 +256,7 @@ class QuestionBankClientTest {
                 user, null, user.getAuthorities())).value();
         Jwt jwt = jwtKeys.decoder().decode(token);
         SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(jwt,
-                List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()))));
+                List.of(new SimpleGrantedAuthority(user.getRoles().iterator().next().authority()))));
         return token;
     }
 
@@ -265,7 +265,7 @@ class QuestionBankClientTest {
         user.setId(UUID.randomUUID());
         user.setEmail("bank-client-" + role.name().toLowerCase() + "@example.com");
         user.setName("Bank Client");
-        user.setRole(role);
+        user.setRoles(java.util.Set.of(role));
         return user;
     }
 

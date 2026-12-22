@@ -41,7 +41,7 @@ public class QuestionExportService {
     /**
      * {@code ## Client name} headers, with each client's questions grouped under {@code ### Topic}.
      */
-    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','REVIEWER','AI_AGENT')")
     public String exportByClient(UUID clientId) {
         List<ExportRow> questions = findActiveQuestions(clientId);
         Map<UUID, String> clientNames = resolveClientNames(questions);
@@ -76,7 +76,7 @@ public class QuestionExportService {
     /**
      * {@code ## Topic} headers, with each topic's questions grouped under {@code ### Client name}.
      */
-    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','REVIEWER','AI_AGENT')")
     public String exportByTopic(UUID clientId) {
         List<ExportRow> questions = findActiveQuestions(clientId);
         Map<UUID, String> clientNames = resolveClientNames(questions);

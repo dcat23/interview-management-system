@@ -16,7 +16,7 @@ export default async function AppLayout({ children }: Props) {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <AppHeader email={session.user.email} role={session.user.role} />
+      <AppHeader email={session.user.email} role={session.user.role} roles={session.user.roles} />
       <main className="flex-1">
         <div className="mx-auto max-w-6xl px-4 py-8 md:px-6">{children}</div>
       </main>

@@ -73,12 +73,12 @@ public class SessionStatusTransitionService {
     @Transactional
     public InterviewSessionResponse transition(UUID sessionId, SessionStatus targetStatus, Authentication authentication) {
         UUID actorId = resolveUserId(authentication.getName());
-        UserRole actorRole = resolveRole(authentication);
+        Set<UserRole> actorRoles = resolveRoles(authentication);
 
         InterviewSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new NotFoundException("Session not found"));
 
-        validateTransition(session.getStatus(), targetStatus, actorRole);
+        validateTransition(session.getStatus(), targetStatus, actorRoles);
         return applyTransition(session, targetStatus, actorId, ChangeSource.MANUAL);
     }
 
@@ -97,17 +97,17 @@ public class SessionStatusTransitionService {
         return applyTransition(session, targetStatus, systemActorId, ChangeSource.BACKGROUND_JOB);
     }
 
-    private void validateTransition(SessionStatus from, SessionStatus to, UserRole role) {
+    private void validateTransition(SessionStatus from, SessionStatus to, Set<UserRole> roles) {
         Map<SessionStatus, Set<UserRole>> targets = ALLOWED_TRANSITIONS.get(from);
         if (targets == null || !targets.containsKey(to)) {
             recordTransitionError(from, to);
             throw new InvalidTransitionException(from, to);
         }
         Set<UserRole> allowedRoles = targets.get(to);
-        if (!allowedRoles.contains(role)) {
+        if (roles.stream().noneMatch(allowedRoles::contains)) {
             recordTransitionError(from, to);
             throw new AccessDeniedException(
-                    "Role " + role + " is not permitted to transition from " + from + " to " + to);
+                    "Roles " + roles + " are not permitted to transition from " + from + " to " + to);
         }
     }
 
@@ -187,13 +187,21 @@ public class SessionStatusTransitionService {
                 .orElseThrow(() -> new NotFoundException("User not found"));
     }
 
-    private UserRole resolveRole(Authentication authentication) {
-        // Roles only: Spring Security 7 also grants factor authorities such as FACTOR_BEARER.
-        return authentication.getAuthorities().stream()
-                .map(a -> a.getAuthority())
-                .filter(a -> a.startsWith("ROLE_"))
-                .map(a -> UserRole.valueOf(a.substring("ROLE_".length())))
-                .findFirst()
-                .orElseThrow(() -> new AccessDeniedException("No role assigned"));
+    /**
+     * The caller's user roles: any one that may make a transition allows it. Spring Security 7 also
+     * grants factor authorities (FACTOR_BEARER), and an API key grants ROLE_AI_AGENT, which is not a
+     * user role; both are left out.
+     */
+    private Set<UserRole> resolveRoles(Authentication authentication) {
+        Set<UserRole> roles = EnumSet.noneOf(UserRole.class);
+        for (UserRole role : UserRole.values()) {
+            if (authentication.getAuthorities().stream().anyMatch(a -> role.authority().equals(a.getAuthority()))) {
+                roles.add(role);
+            }
+        }
+        if (roles.isEmpty()) {
+            throw new AccessDeniedException("No role assigned");
+        }
+        return roles;
     }
 }

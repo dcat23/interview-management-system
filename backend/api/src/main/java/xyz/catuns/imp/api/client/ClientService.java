@@ -34,7 +34,7 @@ public class ClientService {
     private final ClientRepository clientRepository;
     private final ClientMapper clientMapper;
 
-    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','REVIEWER','AI_AGENT')")
     @Cacheable(value = CacheConfig.CLIENTS,
             key = "{#isActive, #search, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
     public Page<ClientResponse> list(Boolean isActive, String search, Pageable pageable) {
@@ -50,7 +50,7 @@ public class ClientService {
         return clientRepository.findAll(spec, validateSort(pageable)).map(clientMapper::toResponse);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','REVIEWER','AI_AGENT')")
     public ClientResponse get(UUID id) {
         return clientRepository.findById(id)
                 .map(clientMapper::toResponse)

@@ -7,7 +7,6 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import xyz.catuns.imp.api.auth.dto.LoginRequest;
@@ -17,6 +16,7 @@ import xyz.catuns.imp.api.auth.dto.RefreshRequest;
 import xyz.catuns.imp.api.auth.dto.RefreshResponse;
 import xyz.catuns.imp.api.auth.dto.UpdateMeRequest;
 import xyz.catuns.imp.api.user.entity.User;
+import xyz.catuns.imp.api.user.entity.UserRoles;
 import xyz.catuns.imp.api.user.repository.UserRepository;
 import xyz.catuns.spring.base.exception.controller.ConflictException;
 import xyz.catuns.spring.base.exception.controller.UnauthorizedException;
@@ -28,6 +28,7 @@ import xyz.catuns.spring.jwt.core.token.JwtToken;
 import xyz.catuns.spring.jwt.core.token.TokenIssuer;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -68,14 +69,9 @@ public class AuthService {
         String refreshToken = UUID.randomUUID().toString();
         redis.opsForValue().set(REFRESH_PREFIX + refreshToken, request.email(), REFRESH_TTL);
 
-        String role = AuthorityUtils.authorityListToSet(user.getAuthorities())
-                .stream().findFirst()
-                .map(r -> r.replace("ROLE_", "").toLowerCase())
-                .orElse("");
-
         long expiration = accessToken.expiresAt().toEpochMilli();
 
-        return new LoginResponse(accessToken.value(), refreshToken, role, expiration);
+        return new LoginResponse(accessToken.value(), refreshToken, roleNames(user), expiration);
     }
 
     public RefreshResponse refresh(RefreshRequest request) {
@@ -145,12 +141,17 @@ public class AuthService {
         return toMeResponse(userRepository.save(user));
     }
 
+    /** Lowercase, in enum order, as the web app expects. */
+    private static List<String> roleNames(User user) {
+        return UserRoles.sorted(user.getRoles()).stream().map(r -> r.name().toLowerCase()).toList();
+    }
+
     private MeResponse toMeResponse(User user) {
         return new MeResponse(
                 user.getId(),
                 user.getName(),
                 user.getEmail(),
-                user.getRole().name().toLowerCase(),
+                roleNames(user),
                 user.isActive(),
                 user.getCreatedAt()
         );

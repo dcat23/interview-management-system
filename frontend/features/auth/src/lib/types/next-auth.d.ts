@@ -15,6 +15,9 @@ declare module 'next-auth' {
     // which carries the backend tokens
     user: {
       id: string;
+      /** Every role the user holds, from the backend at sign-in */
+      roles: Role[];
+      /** The role view shown: pages and the proxy go by this one. One of `roles`. */
       role: Role;
       name?: string | null;
       email?: string | null;
@@ -25,6 +28,7 @@ declare module 'next-auth' {
 
   /** Returned by authorize() or the signIn exchange; only seen by the jwt callback at sign-in */
   interface User extends DefaultUser {
+    roles?: Role[];
     role?: Role;
     accessToken?: string;
     refreshToken?: string;
@@ -36,6 +40,7 @@ declare module 'next-auth' {
 declare module 'next-auth/jwt' {
   /** Stored encrypted in the session cookie; server-side only */
   interface JWT extends DefaultJWT {
+    roles?: Role[];
     role?: Role;
     accessToken?: string;
     refreshToken?: string;

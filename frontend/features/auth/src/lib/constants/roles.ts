@@ -15,4 +15,5 @@ export const ROLE_HOME: Record<Role, string> = {
   marketer: '/marketer',
   supporter: '/supporter',
   admin: '/admin',
+  reviewer: '/reviewer',
 };

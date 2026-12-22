@@ -50,7 +50,7 @@ function emptyForm(process: InterviewProcess | null, rescheduleFrom: InterviewSe
     return {
       process: null,
       supporter: rescheduleFrom.supporterId
-        ? { id: rescheduleFrom.supporterId, name: rescheduleFrom.supporterName ?? 'Unknown supporter', role: 'SUPPORTER' }
+        ? { id: rescheduleFrom.supporterId, name: rescheduleFrom.supporterName ?? 'Unknown supporter', roles: ['SUPPORTER'] }
         : null,
       round: rescheduleFrom.round,
       mode: rescheduleFrom.mode,

@@ -1,4 +1,6 @@
 import type { Account, NextAuthConfig } from 'next-auth';
+import type { JWT } from 'next-auth/jwt';
+import type { Role } from '@feature/base/server';
 import { exchangeOAuth } from './backend';
 import {
   isAccessTokenValid,
@@ -8,6 +10,11 @@ import {
 } from './tokens';
 
 type Callbacks = NonNullable<NextAuthConfig['callbacks']>;
+
+/** Sessions from before multiple roles carry only `role` */
+function rolesOf(token: JWT): Role[] {
+  return token.roles ?? (token.role ? [token.role] : []);
+}
 
 /** OAuth/OIDC sign-ins; Credentials users already went through login() */
 const isProviderSignIn = (
@@ -53,6 +60,7 @@ export const jwt: Callbacks['jwt'] = async ({
   user,
   account,
   trigger,
+  session: update,
 }) => {
   // Sign-in: `user` is what authorize() or the signIn exchange returned
   if (user) {
@@ -62,6 +70,7 @@ export const jwt: Callbacks['jwt'] = async ({
     return {
       ...token,
       sub: user.id ?? token.sub,
+      roles: user.roles,
       role: user.role,
       accessToken: user.accessToken,
       refreshToken: user.refreshToken,
@@ -71,9 +80,15 @@ export const jwt: Callbacks['jwt'] = async ({
   }
 
   if (trigger === 'update') {
-    // useSession().update(data) passes client-controlled `session` data here.
-    // Never copy it into the token as-is: whitelist the fields users may
-    // change themselves (e.g. `name`), and never the role or tokens.
+    // update(data) passes client-controlled `session` data here. Never copy
+    // it into the token as-is: whitelist the fields users may change
+    // themselves, and never the roles or tokens. The role view may change,
+    // but only to a role the backend granted at sign-in.
+    const requested = (update as { user?: { role?: unknown } } | undefined)?.user?.role;
+    const roles = rolesOf(token);
+    if (typeof requested === 'string' && roles.includes(requested as Role)) {
+      token = { ...token, role: requested as Role };
+    }
   }
 
   // A failed refresh stays failed until the user signs in again
@@ -94,6 +109,7 @@ export const jwt: Callbacks['jwt'] = async ({
 export const session: Callbacks['session'] = async ({ session, token }) => {
   if (token.sub) session.user.id = token.sub;
   if (token.role) session.user.role = token.role;
+  session.user.roles = rolesOf(token);
   if (token.error) session.error = token.error;
   return session;
 };

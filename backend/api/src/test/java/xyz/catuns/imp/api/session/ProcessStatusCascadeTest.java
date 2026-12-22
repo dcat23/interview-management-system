@@ -95,7 +95,7 @@ class ProcessStatusCascadeTest {
             user.setName(name);
             user.setEmail(email);
             user.setPassword(passwordEncoder.encode("Password123!"));
-            user.setRole(role);
+            user.setRoles(java.util.Set.of(role));
             return userRepository.save(user);
         });
     }

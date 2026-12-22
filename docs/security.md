@@ -17,8 +17,9 @@
 **Access token payload:**
 ```json
 {
-  "sub": "user-uuid",
-  "role": "supporter",
+  "sub": "user@example.com",
+  "uid": "user-uuid",
+  "authorities": ["ROLE_SUPPORTER", "ROLE_REVIEWER"],
   "iat": 1705312800,
   "exp": 1705316400
 }

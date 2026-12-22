@@ -37,7 +37,7 @@ public class QuestionService {
     private final QuestionMapper questionMapper;
     private final BankQuestionService bank;
 
-    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','REVIEWER','AI_AGENT')")
     public Page<QuestionResponse> list(UUID clientId, String topic, Pageable pageable) {
         if (bank.enabled()) {
             return bank.list(clientId, topic, null, pageable);
@@ -53,7 +53,7 @@ public class QuestionService {
         return questionRepository.findAll(spec, pageable).map(questionMapper::toResponse);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','REVIEWER','AI_AGENT')")
     public QuestionResponse getById(UUID id) {
         if (bank.enabled()) {
             return bank.get(id);
