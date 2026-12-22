@@ -1015,9 +1015,13 @@ Prefix matches rank ahead of mid-string matches, then most-used first. Capped at
 
 ## Session questions
 
-### `GET /sessions/:id/questions` · `admin` `marketer` `supporter` `candidate` `ai_agent`
+### `GET /sessions/:id/questions` · `admin` `marketer` `supporter` `reviewer` `candidate` `ai_agent`
 
 Get questions linked to a session, ordered by `displayOrder`. `topic` and `body` are joined from the linked question so the list renders without a per-question lookup.
+
+**Role constraint:** a candidate reads only the sessions of their own processes (`403` otherwise), and gets `notes` as `null`: notes are the supporters' annotations. Staff read any session, notes included; a supporter need not be assigned to it.
+
+If the question bank is down, the session's cached list is served when present; otherwise `503` `QUESTION_BANK_UNAVAILABLE`.
 
 **Response `200`** — array of session-question objects.
 
@@ -1035,6 +1039,39 @@ Get questions linked to a session, ordered by `displayOrder`. `topic` and `body`
   }
 ]
 ```
+
+---
+
+### `GET /sessions/:id/prep` · `admin` `marketer` `supporter` `reviewer` `candidate` `ai_agent`
+
+Prep for an interview: the questions asked in every session with the same client and round as this one, this session included, each question once. Rounds match ignoring case and repeated spaces, so `2nd round` and `2nd  Round` are one round. Questions are ordered by the lowest `displayOrder` they were asked at, then by the earliest session. Questions the bank no longer has are left out.
+
+**Role constraint:** as for `GET /sessions/:id/questions`: a candidate reads only their own sessions, and gets `notes` as `null`; prep shows them questions from other candidates' sessions with the client, never those sessions' notes.
+
+**Response `200`**
+
+```json
+{
+  "sessionId": "uuid",
+  "clientId": "uuid",
+  "round": "2nd round",
+  "sessions": 2,
+  "questions": [
+    {
+      "questionId": "uuid",
+      "topic": "spring",
+      "body": "string",
+      "displayOrder": 1,
+      "timesAsked": 2,
+      "notes": ["string"]
+    }
+  ]
+}
+```
+
+`sessions` counts the matched sessions; `timesAsked` is in how many of them the question was linked; `notes` holds the non-blank notes from those links (`null` for a candidate).
+
+Each session's list comes from the same per-session cache as `GET /sessions/:id/questions`, so with the bank down prep still answers when every matched session is cached, and returns `503` `QUESTION_BANK_UNAVAILABLE` otherwise, never a partial or empty list.
 
 ---
 

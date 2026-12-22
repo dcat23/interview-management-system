@@ -10,6 +10,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -26,6 +27,7 @@ import xyz.catuns.imp.api.common.dto.PageResponse;
 import xyz.catuns.imp.api.question.dto.CreateQuestionRequest;
 import xyz.catuns.imp.api.question.dto.LinkQuestionRequest;
 import xyz.catuns.imp.api.question.dto.QuestionResponse;
+import xyz.catuns.imp.api.question.dto.SessionPrepResponse;
 import xyz.catuns.imp.api.question.dto.SessionQuestionResponse;
 import xyz.catuns.imp.api.question.dto.UpdateQuestionRequest;
 
@@ -37,6 +39,7 @@ public class QuestionController {
     private final QuestionSearchService questionSearchService;
     private final SessionQuestionService sessionQuestionService;
     private final QuestionExportService questionExportService;
+    private final SessionPrepService sessionPrepService;
 
     @PostMapping("/questions")
     @ResponseStatus(HttpStatus.CREATED)
@@ -100,8 +103,14 @@ public class QuestionController {
     }
 
     @GetMapping("/sessions/{sessionId}/questions")
-    public List<SessionQuestionResponse> listBySession(@PathVariable UUID sessionId) {
-        return sessionQuestionService.listBySession(sessionId);
+    public List<SessionQuestionResponse> listBySession(@PathVariable UUID sessionId, Authentication authentication) {
+        return sessionPrepService.sessionQuestions(sessionId, authentication);
+    }
+
+    /** The questions of every session with the same client and round, each once (see {@link SessionPrepService}). */
+    @GetMapping("/sessions/{sessionId}/prep")
+    public SessionPrepResponse prep(@PathVariable UUID sessionId, Authentication authentication) {
+        return sessionPrepService.prep(sessionId, authentication);
     }
 
     @DeleteMapping("/sessions/{sessionId}/questions/{questionId}")

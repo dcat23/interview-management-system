@@ -906,7 +906,20 @@
               "host": ["{{baseUrl}}"],
               "path": ["sessions", "{{sessionId}}", "questions"]
             },
-            "description": "Get questions linked to a session, ordered by `displayOrder`.\n\n**Roles:** admin, marketer, supporter, candidate"
+            "description": "Get questions linked to a session, ordered by `displayOrder`. Candidates read only their own sessions, with `notes` null.\n\n**Roles:** admin, marketer, supporter, reviewer, candidate (own), ai_agent"
+          }
+        },
+        {
+          "name": "Session Prep",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sessionId}}/prep",
+              "host": ["{{baseUrl}}"],
+              "path": ["sessions", "{{sessionId}}", "prep"]
+            },
+            "description": "Questions asked in every session with the same client and round (round compared ignoring case and spacing), each once, in display order, with `timesAsked`. Candidates read only their own sessions and get `notes` null.\n\n**Roles:** admin, marketer, supporter, reviewer, candidate (own), ai_agent"
           }
         },
         {

@@ -93,7 +93,7 @@ Role is embedded in the JWT and extracted on every request. `@PreAuthorize` anno
 | Interview sessions | own read | full | assigned read | — | full | read (unscoped) |
 | Session status transition | — | pre-interview states | post-interview outcomes | — | any | — |
 | Questions (bank) | — | — | read (new ones through proposals) | read | full | read (unscoped) |
-| Session questions | own read | — | read/create/update/delete | — | full | read/create (unscoped — no update/delete) |
+| Session questions and prep | own read, no notes | read | read any (notes included)/create/update/delete | read | full | read/create (unscoped — no update/delete) |
 | Question proposals | — | — | assigned check/submit/read | read/approve/reject | full | check/submit/read (unscoped) |
 | Feedback | — | read (submitted) | own read/create/update | — | read all submitted | — |
 | Status history | — | read | — | — | full | — |

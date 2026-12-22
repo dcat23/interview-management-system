@@ -54,4 +54,8 @@ public interface InterviewSessionRepository extends JpaRepository<InterviewSessi
     @Query("SELECT MIN(TRIM(s.round)) FROM InterviewSession s WHERE TRIM(s.round) <> '' "
             + "GROUP BY LOWER(TRIM(s.round)) ORDER BY COUNT(s) DESC, MIN(TRIM(s.round))")
     List<String> findDistinctRoundsByUsage();
+
+    /** Every session of the client's processes. */
+    @Query("select s from InterviewSession s join InterviewProcess p on p.id = s.processId where p.clientId = :clientId")
+    List<InterviewSession> findByClientId(@Param("clientId") UUID clientId);
 }
