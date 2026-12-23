@@ -65,8 +65,21 @@ services:
       # --- Kafka (Aiven) ---
       - key: BOOTSTRAP_SERVERS
         sync: false
+      # Aiven's Developer tier allows replication factor 1 only, from the console or a client
+      # (PolicyViolationException: maximum 1 replication factor allowed). Existing topics keep
+      # theirs; this applies to topics IMS creates.
       - key: KAFKA_REPLICAS
-        value: "2"
+        value: "1"
 
+      # PEM of the RSA key IMS signs user tokens with (published at /.well-known/jwks.json).
+      - key: JWT_PRIVATE_KEY
+        sync: false
+      # Only verifies API-key bearer tokens issued before jwt 2.x; drop once they have expired.
       - key: JWT_SECRET
         sync: false
+
+      # --- Question bank ---
+      # IMS reads and writes questions through the bank (Render, deployed before IMS), relaying the
+      # user's token; the bank trusts it through IMS's JWKS.
+      - key: QUESTION_BANK_URL
+        value: https://api.question-bank.catuns.xyz

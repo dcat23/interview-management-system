@@ -4,6 +4,7 @@ locals {
   env_secrets = {
     DATABASE_PASSWORD = "${var.service_name}-database-password"
     REDIS_PASSWORD    = "${var.service_name}-redis-password"
+    JWT_PRIVATE_KEY   = "${var.service_name}-jwt-private-key"
     JWT_SECRET        = "${var.service_name}-jwt-secret"
   }
 

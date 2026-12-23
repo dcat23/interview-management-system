@@ -1,4 +1,4 @@
-import type { Role } from '@feature/base/server';
+import { defaultRole, type Role } from '@feature/base/server';
 import { ApiError } from '@next-feature/client';
 import api from '../config/client';
 import type { LoginRequest } from '../types/auth';
@@ -38,6 +38,9 @@ export interface BackendTokens {
 export interface BackendSession extends BackendTokens {
   user: {
     id: string;
+    /** Every role the user holds */
+    roles: Role[];
+    /** The role view shown first */
     role: Role;
     name?: string | null;
     email?: string | null;
@@ -69,18 +72,18 @@ export interface LoginContext {
 interface LoginResponse {
   accessToken: string;
   refreshToken: string;
-  role: Role;
+  roles: Role[];
   expiration: number;
 }
 
-type RefreshResponse = Omit<LoginResponse, 'role'>;
+type RefreshResponse = Omit<LoginResponse, 'roles'>;
 
 /** GET /auth/me */
 interface MeResponse {
   id: string;
   name: string;
   email: string;
-  role: Role;
+  roles: Role[];
   active: boolean;
   createdAt: string;
 }
@@ -102,7 +105,7 @@ function toBackendTokens(response: RefreshResponse): BackendTokens {
  * credentials (401, or 400 for a payload the backend rejects); throws for
  * unexpected failures.
  *
- * /auth/login returns only the tokens and role, so the profile (id, name)
+ * /auth/login returns only the tokens and roles, so the profile (id, name)
  * comes from /auth/me, called with the token just received.
  */
 export async function login(
@@ -128,7 +131,8 @@ export async function login(
     ...toBackendTokens(session),
     user: {
       id: me.id,
-      role: session.role,
+      roles: session.roles,
+      role: defaultRole(session.roles) ?? session.roles[0],
       name: me.name,
       email: me.email,
     },

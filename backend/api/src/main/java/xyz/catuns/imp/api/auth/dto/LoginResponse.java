@@ -1,9 +1,11 @@
 package xyz.catuns.imp.api.auth.dto;
 
+import java.util.List;
+
 public record LoginResponse(
         String accessToken,
         String refreshToken,
-        String role,
+        List<String> roles,
         long expiration
 ) {
 }

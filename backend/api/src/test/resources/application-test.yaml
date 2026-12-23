@@ -11,8 +11,7 @@ spring:
   cache:
     type: redis
 jwt:
-  secret: test-secret-key-that-is-long-enough-for-hs256-algorithm-minimum
-  issuer: api
+  issuer: ims
   expiration: PT1H
   security:
     public-paths:
@@ -22,3 +21,8 @@ jwt:
       - /swagger-ui/**
       - /v3/api-docs/**
       - /error/**
+ims:
+  jwt:
+    ephemeral-key: true
+  api-keys:
+    legacy-secret: ""

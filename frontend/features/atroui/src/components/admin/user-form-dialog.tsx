@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Loader2 } from 'lucide-react';
 
 import { createUserAction, updateUserAction, type UpdateUserRequest } from '@feature/backend';
-import { USER_ROLES, type User, type UserRole } from '@feature/base/server';
+import { EXCLUSIVE_ROLE, USER_ROLES, type User, type UserRole } from '@feature/base/server';
 import { Button } from '../ui/common/button';
 import {
   Dialog,
@@ -23,7 +23,7 @@ interface FormState {
   name: string;
   email: string;
   password: string;
-  role: UserRole;
+  roles: UserRole[];
   active: boolean;
 }
 
@@ -31,13 +31,28 @@ const EMPTY_FORM: FormState = {
   name: '',
   email: '',
   password: '',
-  role: 'CANDIDATE',
+  roles: ['CANDIDATE'],
   active: true,
 };
 
 function toForm(user: User | null): FormState {
   if (!user) return EMPTY_FORM;
-  return { name: user.name, email: user.email, password: '', role: user.role, active: user.active };
+  return { name: user.name, email: user.email, password: '', roles: user.roles, active: user.active };
+}
+
+function sameRoles(a: UserRole[], b: UserRole[]) {
+  return a.length === b.length && a.every((role) => b.includes(role));
+}
+
+/**
+ * Ticking CANDIDATE clears the others, and ticking another role clears
+ * CANDIDATE: a candidate account never also works on processes. Kept in
+ * USER_ROLES order, like the backend's.
+ */
+function toggleRole(roles: UserRole[], role: UserRole, on: boolean): UserRole[] {
+  if (!on) return roles.filter((r) => r !== role);
+  const next = role === EXCLUSIVE_ROLE ? [role] : [...roles.filter((r) => r !== EXCLUSIVE_ROLE), role];
+  return USER_ROLES.filter((r) => next.includes(r));
 }
 
 // PATCH is partial — send only what changed so an untouched email doesn't
@@ -46,7 +61,7 @@ function changedFields(user: User, form: FormState): Omit<UpdateUserRequest, 'id
   const changes: Omit<UpdateUserRequest, 'id'> = {};
   if (form.name.trim() !== user.name) changes.name = form.name.trim();
   if (form.email.trim() !== user.email) changes.email = form.email.trim();
-  if (form.role !== user.role) changes.role = form.role;
+  if (!sameRoles(form.roles, user.roles)) changes.roles = form.roles;
   if (form.active !== user.active) changes.active = form.active;
   return changes;
 }
@@ -84,6 +99,7 @@ export function UserFormDialog({ open, onOpenChange, user, isSelf, onSaved }: Pr
     !saving &&
     form.name.trim() !== '' &&
     form.email.trim() !== '' &&
+    form.roles.length > 0 &&
     (isEdit ? Object.keys(changes ?? {}).length > 0 : form.password.length >= MIN_PASSWORD_LENGTH);
 
   const onSubmit = async (e: FormEvent) => {
@@ -98,7 +114,7 @@ export function UserFormDialog({ open, onOpenChange, user, isSelf, onSaved }: Pr
           name: form.name.trim(),
           email: form.email.trim(),
           password: form.password,
-          role: form.role,
+          roles: form.roles,
         });
     setSaving(false);
 
@@ -118,7 +134,7 @@ export function UserFormDialog({ open, onOpenChange, user, isSelf, onSaved }: Pr
           <DialogTitle>{isEdit ? 'Edit user' : 'Add user'}</DialogTitle>
           <DialogDescription>
             {isEdit
-              ? 'Update profile details, role, or access.'
+              ? 'Update profile details, roles, or access.'
               : 'Create an account. Share the temporary password with them directly.'}
           </DialogDescription>
         </DialogHeader>
@@ -164,21 +180,29 @@ export function UserFormDialog({ open, onOpenChange, user, isSelf, onSaved }: Pr
             </label>
           )}
 
-          <label className="block space-y-1.5">
-            <span className={fieldLabelClass}>Role</span>
-            <select
-              value={form.role}
-              onChange={(e) => set('role', e.target.value as UserRole)}
-              disabled={isSelf}
-              className={fieldInputClass}
-            >
+          <fieldset className="space-y-1.5" disabled={isSelf}>
+            <legend className={fieldLabelClass}>Roles</legend>
+            <div className="grid grid-cols-2 gap-2">
               {USER_ROLES.map((role) => (
-                <option key={role} value={role}>
+                <label
+                  key={role}
+                  className="flex items-center gap-2 border border-border px-3 py-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    checked={form.roles.includes(role)}
+                    onChange={(e) => set('roles', toggleRole(form.roles, role, e.target.checked))}
+                    className="size-4 accent-primary"
+                  />
                   {ROLE_LABEL[role]}
-                </option>
+                </label>
               ))}
-            </select>
-          </label>
+            </div>
+            <span className="block text-[11px] text-muted-foreground">
+              Users with several roles switch between their views. Reviewers approve
+              proposed questions. Candidate can&apos;t be combined.
+            </span>
+          </fieldset>
 
           {isEdit && (
             <label className="flex items-center justify-between gap-3 border border-border px-3 py-3">
@@ -200,7 +224,7 @@ export function UserFormDialog({ open, onOpenChange, user, isSelf, onSaved }: Pr
 
           {isSelf && (
             <p className="text-xs text-muted-foreground">
-              You can&apos;t change your own role or deactivate yourself.
+              You can&apos;t change your own roles or deactivate yourself.
             </p>
           )}
 

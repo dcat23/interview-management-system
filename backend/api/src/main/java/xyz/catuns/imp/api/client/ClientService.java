@@ -8,6 +8,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import xyz.catuns.imp.api.config.CacheConfig;
@@ -17,7 +19,9 @@ import xyz.catuns.imp.api.client.dto.UpdateClientRequest;
 import xyz.catuns.imp.api.client.entity.Client;
 import xyz.catuns.imp.api.client.mapper.ClientMapper;
 import xyz.catuns.imp.api.client.repository.ClientRepository;
+import xyz.catuns.imp.api.user.entity.UserRole;
 import xyz.catuns.spring.base.exception.controller.BadRequestException;
+import xyz.catuns.spring.base.exception.controller.ForbiddenException;
 import xyz.catuns.spring.base.exception.controller.NotFoundException;
 
 import java.util.Locale;
@@ -34,7 +38,7 @@ public class ClientService {
     private final ClientRepository clientRepository;
     private final ClientMapper clientMapper;
 
-    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','REVIEWER','AI_AGENT')")
     @Cacheable(value = CacheConfig.CLIENTS,
             key = "{#isActive, #search, #pageable.pageNumber, #pageable.pageSize, #pageable.sort.toString()}")
     public Page<ClientResponse> list(Boolean isActive, String search, Pageable pageable) {
@@ -50,7 +54,7 @@ public class ClientService {
         return clientRepository.findAll(spec, validateSort(pageable)).map(clientMapper::toResponse);
     }
 
-    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','REVIEWER','AI_AGENT')")
     public ClientResponse get(UUID id) {
         return clientRepository.findById(id)
                 .map(clientMapper::toResponse)
@@ -71,6 +75,10 @@ public class ClientService {
     @CacheEvict(value = CacheConfig.CLIENTS, allEntries = true)
     public ClientResponse create(CreateClientRequest request) {
         Client client = clientMapper.toEntity(request);
+        if (request.nameMatchMode() != null) {
+            requireAdminForMatchMode();
+            client.setNameMatchMode(request.nameMatchMode());
+        }
         return clientMapper.toResponse(clientRepository.save(client));
     }
 
@@ -80,7 +88,20 @@ public class ClientService {
     public ClientResponse update(UUID id, UpdateClientRequest request) {
         Client client = clientRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("Client not found"));
+        if (request.nameMatchMode() != null && request.nameMatchMode() != client.getNameMatchMode()) {
+            requireAdminForMatchMode();
+        }
         clientMapper.update(request, client);
         return clientMapper.toResponse(clientRepository.save(client));
+    }
+
+    /** The client-name check's mode is an admin decision (see NameMatchMode). */
+    private static void requireAdminForMatchMode() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        boolean admin = authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> UserRole.ADMIN.authority().equals(a.getAuthority()));
+        if (!admin) {
+            throw new ForbiddenException("Only admins set a client's name match mode");
+        }
     }
 }

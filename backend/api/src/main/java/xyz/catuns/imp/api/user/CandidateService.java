@@ -32,7 +32,7 @@ public class CandidateService {
 
     @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER')")
     public Page<CandidateResponse> list(List<UUID> ids, Pageable pageable) {
-        Specification<User> spec = (root, query, cb) -> cb.equal(root.get("role"), UserRole.CANDIDATE);
+        Specification<User> spec = (root, query, cb) -> UserService.hasRole(UserRole.CANDIDATE).toPredicate(root, query, cb);
         if (ids != null && !ids.isEmpty()) {
             spec = spec.and((root, query, cb) -> root.get("id").in(ids));
         }
@@ -42,7 +42,7 @@ public class CandidateService {
     @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER')")
     public CandidateResponse getById(UUID id) {
         User user = userRepository.findById(id)
-                .filter(u -> u.getRole() == UserRole.CANDIDATE)
+                .filter(u -> u.hasRole(UserRole.CANDIDATE))
                 .orElseThrow(() -> new NotFoundException("Candidate not found"));
         return toResponse(user);
     }

@@ -7,13 +7,21 @@ import type {
 } from '@feature/base/server';
 import { z } from 'zod';
 
-const userRoleSchema = z.enum(['CANDIDATE', 'MARKETER', 'SUPPORTER', 'ADMIN']);
+const userRoleSchema = z.enum(['CANDIDATE', 'MARKETER', 'SUPPORTER', 'ADMIN', 'REVIEWER']);
+
+/** At least one role; CANDIDATE never with another (the backend refuses it too). */
+const userRolesSchema = z
+  .array(userRoleSchema)
+  .min(1, 'Pick at least one role')
+  .refine((roles) => !roles.includes('CANDIDATE') || roles.length === 1, {
+    message: 'Candidate cannot be combined with other roles',
+  });
 
 /**
  * [get-users]
  * next-feature@0.2.4
  *
- * GET /users. Admin only. The backend treats a missing isActive as true, so
+ * GET /users. Admin only. `role` matches users holding it among others. The backend treats a missing isActive as true, so
  * inactive users only come back when isActive=false is passed explicitly.
  */
 export type GetUsersRequest = Pageable & {
@@ -32,7 +40,7 @@ export const createUserSchema = z.object({
   name: z.string().trim().min(1),
   email: z.string().trim().email(),
   password: z.string().min(12),
-  role: userRoleSchema,
+  roles: userRolesSchema,
 });
 export type CreateUserRequest = z.infer<typeof createUserSchema>;
 export type CreateUserResponse = User;
@@ -48,7 +56,7 @@ export const updateUserSchema = z.object({
   id: z.string().uuid(),
   name: z.string().trim().min(1).optional(),
   email: z.string().trim().email().optional(),
-  role: userRoleSchema.optional(),
+  roles: userRolesSchema.optional(),
   active: z.boolean().optional(),
 });
 export type UpdateUserRequest = z.infer<typeof updateUserSchema>;

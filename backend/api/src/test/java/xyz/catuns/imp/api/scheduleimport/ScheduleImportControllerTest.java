@@ -1,12 +1,12 @@
 package xyz.catuns.imp.api.scheduleimport;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -24,6 +24,10 @@ import xyz.catuns.imp.api.user.repository.UserRepository;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,7 +69,7 @@ class ScheduleImportControllerTest {
             user.setName(name);
             user.setEmail(email);
             user.setPassword(passwordEncoder.encode(password));
-            user.setRole(role);
+            user.setRoles(java.util.Set.of(role));
             return userRepository.save(user);
         });
     }
@@ -75,7 +79,7 @@ class ScheduleImportControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest(email, password))))
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("accessToken").asText();
+        return objectMapper.readTree(response).get("accessToken").asString();
     }
 
     private JsonNode importCsv(String csv) throws Exception {
@@ -94,17 +98,20 @@ class ScheduleImportControllerTest {
     @DisplayName("importing a new process sets startedAt to the session's scheduled date, not the import time")
     void newProcessStartedAtMatchesFirstSessionDate() throws Exception {
         Instant beforeImport = Instant.now();
+        // A year ahead of today, in the sheet's date format, so the date stays in the future.
+        String futureDate = LocalDate.now(ZoneOffset.UTC).plusYears(1)
+                .format(DateTimeFormatter.ofPattern("dd-MMM-yy", Locale.ENGLISH));
         String csv = CSV_HEADER + "\n"
-                + "Import Candidate One,Import Lead One,Java,01-Dec-26,10:00 AM EST,1 Hour,Video,"
+                + "Import Candidate One,Import Lead One,Java," + futureDate + ",10:00 AM EST,1 Hour,Video,"
                 + "Import Test Corp,Round 1,Scheduled\n";
 
         JsonNode result = importCsv(csv).get("results").get(0);
-        assertThat(result.get("outcome").asText()).isEqualTo("IMPORTED");
+        assertThat(result.get("outcome").asString()).isEqualTo("IMPORTED");
 
-        UUID processId = UUID.fromString(result.get("processId").asText());
+        UUID processId = UUID.fromString(result.get("processId").asString());
         InterviewProcess process = processRepository.findById(processId).orElseThrow();
 
-        Instant expectedScheduledAt = ScheduleDateTimeParser.parse("01-Dec-26", "10:00 AM EST");
+        Instant expectedScheduledAt = ScheduleDateTimeParser.parse(futureDate, "10:00 AM EST");
         assertThat(process.getStartedAt()).isEqualTo(expectedScheduledAt);
         // Sanity check the fix: a future-dated import must not fall back to "now".
         assertThat(process.getStartedAt()).isNotEqualTo(beforeImport);
@@ -118,7 +125,7 @@ class ScheduleImportControllerTest {
                 + "Import Candidate Two,Import Lead Two,Java,15-Dec-26,10:00 AM EST,1 Hour,Video,"
                 + "Import Test Corp,Round 2,Scheduled\n";
         JsonNode round2Result = importCsv(round2Csv).get("results").get(0);
-        UUID processId = UUID.fromString(round2Result.get("processId").asText());
+        UUID processId = UUID.fromString(round2Result.get("processId").asString());
 
         Instant round2ScheduledAt = ScheduleDateTimeParser.parse("15-Dec-26", "10:00 AM EST");
         assertThat(processRepository.findById(processId).orElseThrow().getStartedAt())
@@ -151,7 +158,7 @@ class ScheduleImportControllerTest {
                 + "Import Candidate Three,Import Lead Three,Java,10-Dec-26,10:00 AM EST,1 Hour,Video,"
                 + "Import Test Corp,Round 1,Scheduled\n";
         JsonNode result = importCsv(csv).get("results").get(0);
-        UUID processId = UUID.fromString(result.get("processId").asText());
+        UUID processId = UUID.fromString(result.get("processId").asString());
 
         // Re-importing the same round with an earlier date still moves scheduledAt/startedAt,
         // but the outcome is UNCHANGED since the status itself didn't change (still Scheduled).
@@ -159,7 +166,7 @@ class ScheduleImportControllerTest {
                 + "Import Candidate Three,Import Lead Three,Java,05-Dec-26,10:00 AM EST,1 Hour,Video,"
                 + "Import Test Corp,Round 1,Scheduled\n";
         JsonNode rescheduledResult = importCsv(rescheduledCsv).get("results").get(0);
-        assertThat(rescheduledResult.get("outcome").asText()).isEqualTo("UNCHANGED");
+        assertThat(rescheduledResult.get("outcome").asString()).isEqualTo("UNCHANGED");
 
         Instant expectedScheduledAt = ScheduleDateTimeParser.parse("05-Dec-26", "10:00 AM EST");
         assertThat(processRepository.findById(processId).orElseThrow().getStartedAt())

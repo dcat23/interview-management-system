@@ -195,52 +195,9 @@ CREATE INDEX idx_sessions_job_query
 
 ---
 
-### `questions`
+### `questions` and `question_versions` (removed)
 
-Question bank. Questions are scoped to an end client, topic, and round.
-
-```sql
-CREATE TABLE questions (
-  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  end_client_id  uuid          NOT NULL REFERENCES end_clients(id),
-  topic          varchar(255)  NOT NULL,
-  round          varchar(100)  NOT NULL,
-  body           text          NOT NULL,
-  version        int           NOT NULL DEFAULT 1,
-  is_active      boolean       NOT NULL DEFAULT true,
-  search_vector  tsvector,
-  created_by     uuid          NOT NULL REFERENCES users(id),
-  updated_by     uuid          REFERENCES users(id),
-  created_at     timestamptz   NOT NULL DEFAULT now(),
-  updated_at     timestamptz   NOT NULL DEFAULT now()
-);
-
-CREATE INDEX idx_questions_client        ON questions(end_client_id);
-CREATE INDEX idx_questions_topic         ON questions(topic);
-CREATE INDEX idx_questions_round         ON questions(round);
-CREATE INDEX idx_questions_active        ON questions(is_active);
-CREATE INDEX idx_questions_client_topic  ON questions(end_client_id, topic);
-CREATE INDEX idx_questions_search        ON questions USING GIN(search_vector);
-
--- Auto-update search_vector on insert/update
-CREATE OR REPLACE FUNCTION questions_search_vector_update() RETURNS trigger AS $$
-BEGIN
-  NEW.search_vector :=
-    setweight(to_tsvector('english', coalesce(NEW.topic, '')), 'A') ||
-    setweight(to_tsvector('english', coalesce(NEW.body,  '')), 'B');
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-CREATE TRIGGER questions_search_vector_trigger
-  BEFORE INSERT OR UPDATE ON questions
-  FOR EACH ROW EXECUTE FUNCTION questions_search_vector_update();
-```
-
-**Notes:**
-- `version` is incremented server-side on any change to `body`. Provides a lightweight audit trail without a separate version history table.
-- `search_vector` is maintained by trigger. Full-text search uses `@@ to_tsquery(...)` against this column.
-- Topic weighted `A` (higher relevance), body weighted `B` in search ranking.
+Dropped in Flyway `V5__drop_question_tables.sql`, with the `questions_search_vector_update()` trigger function. Question text, versions and tags live in the question bank service; a question's client and round come from the sessions that link it. The import into the bank is described in the question bank repository (`docs/ims-integration.md`).
 
 ---
 
@@ -252,7 +209,7 @@ Join table linking questions from the bank to a specific session.
 CREATE TABLE session_questions (
   id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   session_id     uuid  NOT NULL REFERENCES interview_sessions(id) ON DELETE CASCADE,
-  question_id    uuid  NOT NULL REFERENCES questions(id),
+  question_id    uuid  NOT NULL,  -- a question bank ID; no foreign key since V2
   display_order  int   NOT NULL DEFAULT 0,
   notes          text,
   created_at     timestamptz NOT NULL DEFAULT now(),
@@ -266,6 +223,7 @@ CREATE INDEX idx_session_questions_question ON session_questions(question_id);
 
 **Notes:**
 - `ON DELETE CASCADE` on `session_id` — removing a session removes its question links. The questions themselves remain in the bank.
+- `question_id` holds a question bank ID. The foreign key to `questions` was dropped in `V2__session_questions_use_bank_ids.sql`, and the table itself in `V5`. IMS checks that the question is active in the bank when linking.
 - `display_order` determines question sequence shown to candidate in prep view.
 - `notes` are supporter-only internal annotations. Not visible to candidates.
 

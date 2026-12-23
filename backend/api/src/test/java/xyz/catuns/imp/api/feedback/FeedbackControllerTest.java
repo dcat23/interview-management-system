@@ -1,12 +1,12 @@
 package xyz.catuns.imp.api.feedback;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -100,7 +100,7 @@ class FeedbackControllerTest {
             user.setName(name);
             user.setEmail(email);
             user.setPassword(passwordEncoder.encode(PASSWORD));
-            user.setRole(role);
+            user.setRoles(java.util.Set.of(role));
             return userRepository.save(user);
         });
     }
@@ -122,7 +122,7 @@ class FeedbackControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest(email, PASSWORD))))
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("accessToken").asText();
+        return objectMapper.readTree(response).get("accessToken").asString();
     }
 
     private String createDraft(UUID sessionId, String token, String body) throws Exception {

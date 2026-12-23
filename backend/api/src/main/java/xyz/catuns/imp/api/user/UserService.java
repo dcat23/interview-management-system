@@ -1,5 +1,8 @@
 package xyz.catuns.imp.api.user;
 
+import jakarta.persistence.criteria.Join;
+import jakarta.persistence.criteria.Root;
+import jakarta.persistence.criteria.Subquery;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
@@ -22,6 +25,7 @@ import xyz.catuns.imp.api.user.dto.UserLookupResponse;
 import xyz.catuns.imp.api.user.dto.UserResponse;
 import xyz.catuns.imp.api.user.entity.User;
 import xyz.catuns.imp.api.user.entity.UserRole;
+import xyz.catuns.imp.api.user.entity.UserRoles;
 import xyz.catuns.imp.api.user.mapper.UserMapper;
 import xyz.catuns.imp.api.user.repository.UserRepository;
 import xyz.catuns.spring.base.exception.controller.ConflictException;
@@ -50,9 +54,9 @@ public class UserService implements UserDetailsService {
 
     @PreAuthorize("hasRole('ADMIN')")
     public Page<UserResponse> list(UserRole role, Boolean isActive, Pageable pageable) {
-        Specification<User> spec = Specification.where(null);
+        Specification<User> spec = Specification.unrestricted();
         if (role != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("role"), role));
+            spec = spec.and(hasRole(role));
         }
         Boolean activeFilter = isActive != null ? isActive : true;
         spec = spec.and((root, query, cb) -> cb.equal(root.get("active"), activeFilter));
@@ -66,7 +70,7 @@ public class UserService implements UserDetailsService {
         String pattern = "%" + query.trim().toLowerCase(Locale.ROOT) + "%";
         Specification<User> spec = (root, cq, cb) -> cb.like(cb.lower(root.get("name")), pattern);
         if (role != null) {
-            spec = spec.and((root, cq, cb) -> cb.equal(root.get("role"), role));
+            spec = spec.and(hasRole(role));
         }
         Pageable pageable = PageRequest.of(0, LOOKUP_RESULT_LIMIT, Sort.by("name").ascending());
         return userRepository.findAll(spec, pageable)
@@ -81,6 +85,7 @@ public class UserService implements UserDetailsService {
             throw new ConflictException("Email already in use");
         }
         User user = userMapper.toEntity(request);
+        user.setRoles(UserRoles.validate(request.roles()));
         user.setPassword(passwordEncoder.encode(request.password()));
         return userMapper.toResponse(userRepository.save(user));
     }
@@ -104,7 +109,21 @@ public class UserService implements UserDetailsService {
             throw new ConflictException("Email already in use");
         }
         userMapper.update(request, user);
+        if (request.roles() != null) {
+            user.setRoles(UserRoles.validate(request.roles()));
+        }
         return userMapper.toResponse(userRepository.save(user));
+    }
+
+    /** Users holding the role, among others. */
+    public static Specification<User> hasRole(UserRole role) {
+        return (root, query, cb) -> {
+            Subquery<Integer> holds = query.subquery(Integer.class);
+            Root<User> same = holds.correlate(root);
+            Join<User, UserRole> roles = same.join("roles");
+            holds.select(cb.literal(1)).where(cb.equal(roles, role));
+            return cb.exists(holds);
+        };
     }
 
     public boolean isSelf(UUID id, String email) {

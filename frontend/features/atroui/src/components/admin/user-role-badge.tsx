@@ -6,6 +6,7 @@ export const ROLE_LABEL: Record<UserRole, string> = {
   MARKETER: 'Marketer',
   SUPPORTER: 'Supporter',
   ADMIN: 'Admin',
+  REVIEWER: 'Reviewer',
 };
 
 interface Props {
@@ -17,6 +18,17 @@ export function UserRoleBadge({ role }: Props) {
     <Badge variant={role === 'ADMIN' ? 'default' : 'outline'} className="text-[10px]">
       {ROLE_LABEL[role]}
     </Badge>
+  );
+}
+
+/** One badge per role, in the backend's order. */
+export function UserRoleBadges({ roles }: { roles: UserRole[] }) {
+  return (
+    <span className="inline-flex flex-wrap gap-1">
+      {roles.map((role) => (
+        <UserRoleBadge key={role} role={role} />
+      ))}
+    </span>
   );
 }
 

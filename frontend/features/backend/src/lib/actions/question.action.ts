@@ -7,11 +7,9 @@ import {
   getQuestionById,
   getSessionQuestions,
   linkQuestion,
-  bulkCreateSessionQuestions,
   unlinkQuestion,
 } from './question';
 import {
-  type BulkCreateSessionQuestionsRequest,
   type GetQuestionsRequest,
   type LinkQuestionRequest,
   type UnlinkQuestionRequest,
@@ -66,17 +64,6 @@ export async function linkQuestionAction(
   options: LinkQuestionRequest,
 ) {
   return linkQuestion(sessionId, options);
-}
-
-/**
- * [bulk-create-session-questions]
- * next-feature@0.2.4
- */
-export async function bulkCreateSessionQuestionsAction(
-  sessionId: string,
-  options: BulkCreateSessionQuestionsRequest,
-) {
-  return bulkCreateSessionQuestions(sessionId, options);
 }
 
 /**

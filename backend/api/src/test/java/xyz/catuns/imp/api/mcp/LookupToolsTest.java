@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
  * Proves each {@link LookupTools} method — the six MCP tools that must be classified as
  * read-only (see {@link McpToolConfig}) — calls exactly one read/query method on the service
  * layer and touches no other service, in particular none of the mutating methods
- * {@code SessionQuestionService.link}/{@code bulkCreateAndLink} that back the write tools in
+ * {@code SessionQuestionService.link} that backs the write tool in
  * {@link QuestionWriteTools}.
  */
 @ExtendWith(MockitoExtension.class)
@@ -110,8 +110,8 @@ class LookupToolsTest {
 
         lookupTools.listSessionQuestions(sessionId);
 
-        // listBySession only — never link/bulkCreateAndLink/unlink, the mutating methods on the
-        // same service that back add_questions_to_session / link_existing_question.
+        // listBySession only — never link/unlink, the mutating methods on the same service
+        // (link backs link_existing_question).
         verify(sessionQuestionService).listBySession(sessionId);
         verifyNoMoreInteractions(sessionQuestionService);
         verifyNoInteractions(clientService, userService, interviewSessionService, questionSearchService);

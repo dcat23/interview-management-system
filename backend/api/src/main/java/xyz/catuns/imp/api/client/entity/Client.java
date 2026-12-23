@@ -27,6 +27,10 @@ public class Client {
     @Column(name = "industry")
     private String industry;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "name_match_mode", nullable = false)
+    private NameMatchMode nameMatchMode = NameMatchMode.BLOCK;
+
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 

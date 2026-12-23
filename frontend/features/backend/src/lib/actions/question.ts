@@ -4,12 +4,9 @@ import { withApi } from '@next-feature/client/server';
 import { toRecord } from '@feature/base/server';
 import api from '../config/client';
 import {
-  bulkCreateSessionQuestionsSchema,
   linkQuestionSchema,
   unlinkQuestionSchema,
   updateQuestionSchema,
-  type BulkCreateSessionQuestionsRequest,
-  type BulkCreateSessionQuestionsResponse,
   type ExportQuestionsByClientResponse,
   type ExportQuestionsByTopicResponse,
   type GetQuestionByIdResponse,
@@ -119,26 +116,6 @@ export const linkQuestion = withApi(
 
     return api.post<LinkQuestionResponse>(
       `/sessions/${sessionId}/questions`,
-      parsed.data,
-    );
-  },
-  {},
-);
-
-/**
- * [bulk-create-session-questions]
- * next-feature@0.2.4
- */
-export const bulkCreateSessionQuestions = withApi(
-  async (sessionId: string, options: BulkCreateSessionQuestionsRequest) => {
-    const parsed = bulkCreateSessionQuestionsSchema.safeParse(options);
-
-    if (!parsed.success) {
-      throw parsed.error;
-    }
-
-    return api.post<BulkCreateSessionQuestionsResponse>(
-      `/sessions/${sessionId}/questions/bulk`,
       parsed.data,
     );
   },

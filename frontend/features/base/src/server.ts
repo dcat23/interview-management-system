@@ -5,6 +5,7 @@ export * from './lib/types/client';
 export * from './lib/types/feedback';
 export * from './lib/types/nav';
 export * from './lib/types/process';
+export * from './lib/types/proposal';
 export * from './lib/types/question';
 export * from './lib/types/session';
 export * from './lib/types/user';

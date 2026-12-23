@@ -58,10 +58,15 @@ export const ROLE_NAV: Record<Role, NavItem[]> = {
         settingsNav('marketer'),
     ],
     supporter,
+    reviewer: [
+        { name: 'Proposals', href: '/reviewer/proposals', icon: 'inbox' },
+        { name: 'Questions', href: '/reviewer/questions', icon: 'book-open' },
+    ],
     admin: [
         { name: 'Users', href: '/admin/users', icon: 'users' },
         { name: 'Processes', href: '/admin/processes', icon: 'briefcase' },
         { name: 'Question Bank', href: '/admin/questions', icon: 'book-open' },
+        { name: 'Clients', href: '/admin/clients', icon: 'building-2' },
     ],
 } as const;
 

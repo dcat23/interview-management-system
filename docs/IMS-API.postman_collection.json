@@ -27,7 +27,8 @@
     { "key": "sessionId",    "value": "",                            "type": "string" },
     { "key": "apiKeyId",     "value": "",                            "type": "string" },
     { "key": "apiKey",       "value": "",                            "type": "string" },
-    { "key": "apiKeyBearerToken", "value": "",                       "type": "string" }
+    { "key": "apiKeyBearerToken", "value": "",                       "type": "string" },
+    { "key": "proposalId",   "value": "",                            "type": "string" }
   ],
   "item": [
     {
@@ -271,7 +272,7 @@
     },
     {
       "name": "MCP Server",
-      "description": "An MCP server (Spring AI, SSE transport) mounted alongside the REST API, for hosted connectors (Claude Desktop, claude.ai, Perplexity) to call the backend live from a chat. Authenticated the same way as any `ai_agent` REST call — `X-API-Key` or an API key's `bearerToken` (see the **API Keys** folder). Requests here are for reference/manual inspection; Postman does not drive an MCP tool-call session — point an actual MCP client (Claude Desktop, mcp-remote, etc.) at these URLs instead.\n\n**Tools exposed:**\n- Lookup (read-only): `search_clients`, `search_candidates`, `search_sessions`, `get_session`, `search_questions`, `list_session_questions`\n- Write: `add_questions_to_session`, `link_existing_question`\n\nSee the API reference's MCP server section for full tool parameter docs.",
+      "description": "An MCP server (Spring AI, SSE transport) mounted alongside the REST API, for hosted connectors (Claude Desktop, claude.ai, Perplexity) to call the backend live from a chat. Authenticated the same way as any `ai_agent` REST call — `X-API-Key` or an API key's `bearerToken` (see the **API Keys** folder). Requests here are for reference/manual inspection; Postman does not drive an MCP tool-call session — point an actual MCP client (Claude Desktop, mcp-remote, etc.) at these URLs instead.\n\n**Tools exposed:**\n- Lookup (read-only): `search_clients`, `search_candidates`, `search_sessions`, `get_session`, `search_questions`, `list_session_questions`, `check_new_questions`, `list_session_proposals`\n- Write: `link_existing_question`, `propose_questions`\n\nSee the API reference's MCP server section for full tool parameter docs.",
       "item": [
         {
           "name": "Open SSE Connection",
@@ -322,7 +323,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["users"],
               "query": [
-                { "key": "role",     "value": "",     "description": "Filter by role (ADMIN | MARKETER | SUPPORTER | CANDIDATE)", "disabled": true },
+                { "key": "role",     "value": "",     "description": "Filter by role, held among others (ADMIN | MARKETER | SUPPORTER | CANDIDATE | REVIEWER)", "disabled": true },
                 { "key": "isActive", "value": "true", "description": "Default true" },
                 { "key": "page",     "value": "0",    "description": "Default 0 (zero-based)" },
                 { "key": "limit",    "value": "20",   "description": "Default 20" }
@@ -373,7 +374,7 @@
               "path": ["users", "lookup"],
               "query": [
                 { "key": "query", "value": "sarah", "description": "Required. Partial, case-insensitive match on name." },
-                { "key": "role",  "value": "",       "description": "Filter by role (ADMIN | MARKETER | SUPPORTER | CANDIDATE)", "disabled": true }
+                { "key": "role",  "value": "",       "description": "Filter by role, held among others (ADMIN | MARKETER | SUPPORTER | CANDIDATE | REVIEWER)", "disabled": true }
               ]
             },
             "description": "Case-insensitive partial name search for candidate/supporter resolution (e.g. resolving \"the candidate named Sarah\" to an id from an AI agent chat). Returns a minimal id/name/role projection only — no email or other fields. Capped at 20 results, sorted by name; not paginated.\n\n**Roles:** admin, marketer, supporter, ai_agent (accepts `X-API-Key` in place of the Bearer header — see **Example: List Clients (as AI Agent)** under API Keys)"
@@ -507,7 +508,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Acme Corporation\",\n  \"industry\": \"Technology\",\n  \"isActive\": false\n}",
+              "raw": "{\n  \"name\": \"Acme Corporation\",\n  \"industry\": \"Technology\",\n  \"isActive\": false,\n  \"nameMatchMode\": \"WARN\"\n}",
               "options": { "raw": { "language": "json" } }
             },
             "url": {
@@ -515,7 +516,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["clients", "{{clientId}}"]
             },
-            "description": "Update end client fields. All fields optional.\n\n**Roles:** admin, marketer\n\n**Response:** `200` — returns updated client object."
+            "description": "Update end client fields. All fields optional. Only admins may change `nameMatchMode` (`BLOCK` or `WARN`); see Question Proposals.\n\n**Roles:** admin, marketer\n\n**Response:** `200` — returns updated client object."
           }
         }
       ]
@@ -601,7 +602,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["questions", "{{questionId}}"]
             },
-            "description": "Update question content. Always increments `version` on save. Previous version archived in `question_versions`. `updatedBy` set from JWT.\n\n**Roles:** admin\n\n**Response:** `200` — returns updated question object."
+            "description": "Update question content in the question bank. A changed `body` adds a version there; `topic` replaces the tags; `round` is ignored.\n\n**Roles:** admin\n\n**Response:** `200` — returns updated question object."
           }
         },
         {
@@ -905,7 +906,20 @@
               "host": ["{{baseUrl}}"],
               "path": ["sessions", "{{sessionId}}", "questions"]
             },
-            "description": "Get questions linked to a session, ordered by `displayOrder`.\n\n**Roles:** admin, marketer, supporter, candidate"
+            "description": "Get questions linked to a session, ordered by `displayOrder`. Candidates read only their own sessions, with `notes` null.\n\n**Roles:** admin, marketer, supporter, reviewer, candidate (own), ai_agent"
+          }
+        },
+        {
+          "name": "Session Prep",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sessionId}}/prep",
+              "host": ["{{baseUrl}}"],
+              "path": ["sessions", "{{sessionId}}", "prep"]
+            },
+            "description": "Questions asked in every session with the same client and round (round compared ignoring case and spacing), each once, in display order, with `timesAsked`. Candidates read only their own sessions and get `notes` null.\n\n**Roles:** admin, marketer, supporter, reviewer, candidate (own), ai_agent"
           }
         },
         {
@@ -927,41 +941,6 @@
           }
         },
         {
-          "name": "Bulk Create & Link Questions to Session",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "if (pm.response.code === 201) {",
-                  "  const body = pm.response.json();",
-                  "  const created = body.results.find(r => r.outcome === 'CREATED');",
-                  "  if (created) {",
-                  "    pm.collectionVariables.set('questionId', created.questionId);",
-                  "  }",
-                  "}"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"questions\": [\n    {\n      \"clientId\": \"{{clientId}}\",\n      \"topic\": \"Spring Boot\",\n      \"round\": \"Technical Screen\",\n      \"body\": \"Explain the difference between @Component and @Bean.\",\n      \"displayOrder\": 1,\n      \"notes\": \"Focus on the lifecycle aspect\"\n    },\n    {\n      \"clientId\": \"{{clientId}}\",\n      \"topic\": \"Concurrency\",\n      \"round\": \"Technical Screen\",\n      \"body\": \"Explain the Java memory model and how volatile works.\",\n      \"displayOrder\": 2\n    }\n  ]\n}",
-              "options": { "raw": { "language": "json" } }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/sessions/{{sessionId}}/questions/bulk",
-              "host": ["{{baseUrl}}"],
-              "path": ["sessions", "{{sessionId}}", "questions", "bulk"]
-            },
-            "description": "Create and link a batch of new questions to this session in one call — the endpoint an AI agent's `add_questions_to_session` tool call and this REST path both use. Each item is created and linked as its own unit of work: one bad item (unknown `clientId`, missing required field) does not fail the whole batch.\n\nSupporter must be the assigned supporter for this session — this endpoint does not loosen human-caller authorization. AI agent writes are not scoped to an assignment.\n\n**Roles:** admin, supporter, ai_agent\n\n**Response:** `201` — per-item `created` / `failed` summary; check `results[].outcome` for per-item status. Test script stores the first created item's `questionId`."
-          }
-        },
-        {
           "name": "Unlink Question from Session",
           "request": {
             "method": "DELETE",
@@ -972,6 +951,159 @@
               "path": ["sessions", "{{sessionId}}", "questions", "{{questionId}}"]
             },
             "description": "Unlink a question from a session. The question remains in the bank.\n\nSupporter must be the assigned supporter for this session.\n\n**Roles:** admin, supporter\n\n**Response:** `204 No Content`"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Question Proposals",
+      "item": [
+        {
+          "name": "Check Proposal",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"body\": \"Explain the Java memory model.\",\n  \"tags\": [\n    \"java\"\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals/check",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals", "check"]
+            },
+            "description": "Close existing questions and client-name hits for a draft. Saves nothing.\n\n**Roles:** admin, supporter (assigned), ai_agent\n\n**Response:** `200` — `matches`, `clientNameHits`, `blocked`."
+          }
+        },
+        {
+          "name": "Submit Proposal",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"body\": \"Explain the Java memory model.\",\n  \"tags\": [\n    \"java\",\n    \"concurrency\"\n  ],\n  \"notes\": \"Follow up on volatile\",\n  \"displayOrder\": 1\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals"]
+            },
+            "description": "Submit a draft for review.\n\n**Roles:** admin, supporter (assigned), ai_agent\n\n**Response:** `201` — new proposal; `200` — the one already pending for the same draft in the session; `422` `CLIENT_NAME_IN_QUESTION` — the draft names a BLOCK client."
+          }
+        },
+        {
+          "name": "Check Bulk Upload",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"rows\": [\n    {\n      \"body\": \"Explain the Java memory model.\",\n      \"tags\": [\n        \"java\"\n      ]\n    },\n    {\n      \"body\": \"What is a memory barrier?\",\n      \"tags\": [\n        \"java\",\n        \"concurrency\"\n      ],\n      \"notes\": \"Asked in round 2\"\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals/bulk/check",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals", "bulk", "check"]
+            },
+            "description": "The bulk upload's review list (1 to 100 rows): per row, close questions, client-name hits and the proposed `action` (`PROPOSE`, `LINK`, `ALREADY_LINKED`, `ALREADY_PENDING`, `DUPLICATE`, `BLOCKED`, `INVALID`). Saves nothing.\n\n**Roles:** admin, supporter (assigned), ai_agent\n\n**Response:** `200` — `rows` and `counts`; `400` — no rows or more than 100."
+          }
+        },
+        {
+          "name": "Apply Bulk Upload",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"sessionId\": \"{{sessionId}}\",\n  \"rows\": [\n    {\n      \"choice\": \"PROPOSE\",\n      \"body\": \"What is a memory barrier?\",\n      \"tags\": [\n        \"java\",\n        \"concurrency\"\n      ],\n      \"notes\": \"Asked in round 2\",\n      \"displayOrder\": 3\n    },\n    {\n      \"choice\": \"LINK\",\n      \"questionId\": \"{{questionId}}\",\n      \"displayOrder\": 4\n    },\n    {\n      \"choice\": \"SKIP\"\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals/bulk",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals", "bulk"]
+            },
+            "description": "Applies the uploader's choice per row: `PROPOSE` (sent for review), `LINK` (an existing question) or `SKIP`. Each row on its own; nothing reaches the bank until a reviewer approves.\n\n**Roles:** admin, supporter (assigned), ai_agent\n\n**Response:** `200` — `total`, `proposed`, `linked`, `skipped`, `failed` and per-row `results` (`PROPOSED`, `ALREADY_PENDING`, `LINKED`, `SKIPPED`, `FAILED` with `error` and `code`)."
+          }
+        },
+        {
+          "name": "List Proposals",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals?status=PENDING&page=0&limit=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals"],
+              "query": [{ "key": "status", "value": "PENDING" }, { "key": "page", "value": "0" }, { "key": "limit", "value": "20" }]
+            },
+            "description": "Proposals by status, oldest first by default.\n\n**Roles:** admin, reviewer"
+          }
+        },
+        {
+          "name": "List Session Proposals",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/sessions/{{sessionId}}/question-proposals",
+              "host": ["{{baseUrl}}"],
+              "path": ["sessions", "{{sessionId}}", "question-proposals"]
+            },
+            "description": "Every proposal for the session, newest first.\n\n**Roles:** admin, reviewer, supporter (assigned), ai_agent"
+          }
+        },
+        {
+          "name": "Get Proposal",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals/{{proposalId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals", "{{proposalId}}"]
+            },
+            "description": "**Roles:** admin, reviewer, the proposer"
+          }
+        },
+        {
+          "name": "Approve Proposal",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Explain the Java memory model.\",\n  \"tags\": [\n    \"java\",\n    \"concurrency\"\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals/{{proposalId}}/approve",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals", "{{proposalId}}", "approve"]
+            },
+            "description": "Creates the question in the bank as the caller and links it to the proposal's session. Optional `body` and `tags` replace the draft's and are checked again.\n\n**Roles:** admin, reviewer\n\n**Response:** `200` — approved proposal with `createdQuestionId`; `409` — already reviewed."
+          }
+        },
+        {
+          "name": "Reject Proposal",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Duplicate of an existing question\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/question-proposals/{{proposalId}}/reject",
+              "host": ["{{baseUrl}}"],
+              "path": ["question-proposals", "{{proposalId}}", "reject"]
+            },
+            "description": "Nothing is created; the reason is kept and shown to the proposer.\n\n**Roles:** admin, reviewer\n\n**Response:** `200`; `409` — already reviewed."
           }
         }
       ]

@@ -1,12 +1,12 @@
 package xyz.catuns.imp.api.auth;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -49,7 +49,7 @@ class AuthControllerTest {
             user.setName("Auth Tester");
             user.setEmail(EMAIL);
             user.setPassword(passwordEncoder.encode(PASSWORD));
-            user.setRole(UserRole.SUPPORTER);
+            user.setRoles(java.util.Set.of(UserRole.SUPPORTER));
             userRepository.save(user);
         }
     }
@@ -67,7 +67,7 @@ class AuthControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.accessToken").isNotEmpty())
                     .andExpect(jsonPath("$.refreshToken").isNotEmpty())
-                    .andExpect(jsonPath("$.role").value("supporter"))
+                    .andExpect(jsonPath("$.roles[0]").value("supporter"))
                     .andExpect(jsonPath("$.expiration").isNumber());
         }
 
@@ -120,7 +120,7 @@ class AuthControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(new LoginRequest(EMAIL, PASSWORD))))
                     .andReturn().getResponse().getContentAsString();
-            refreshToken = objectMapper.readTree(response).get("refreshToken").asText();
+            refreshToken = objectMapper.readTree(response).get("refreshToken").asString();
         }
 
         @Test
@@ -178,8 +178,8 @@ class AuthControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(objectMapper.writeValueAsString(new LoginRequest(EMAIL, PASSWORD))))
                     .andReturn().getResponse().getContentAsString();
-            accessToken = objectMapper.readTree(response).get("accessToken").asText();
-            refreshToken = objectMapper.readTree(response).get("refreshToken").asText();
+            accessToken = objectMapper.readTree(response).get("accessToken").asString();
+            refreshToken = objectMapper.readTree(response).get("refreshToken").asString();
         }
 
         @Test

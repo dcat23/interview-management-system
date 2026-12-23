@@ -177,9 +177,9 @@ export function ProfileSettings({ me }: Props) {
 
         <dl className="space-y-3 text-sm">
           <div className="flex justify-between gap-4 border-b border-border pb-2">
-            <dt className="text-muted-foreground">Role</dt>
+            <dt className="text-muted-foreground">{me.roles.length > 1 ? 'Roles' : 'Role'}</dt>
             <dd className="font-medium text-foreground">
-              {capitalize(me.role)}
+              {me.roles.map(capitalize).join(', ')}
             </dd>
           </div>
           <div className="flex justify-between gap-4 border-b border-border pb-2">

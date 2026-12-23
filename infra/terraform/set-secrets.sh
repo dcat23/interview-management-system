@@ -49,7 +49,9 @@ put_secret() {
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-for pair in DATABASE_PASSWORD:database-password REDIS_PASSWORD:redis-password JWT_SECRET:jwt-secret; do
+# JWT_PRIVATE_KEY is a multi-line PEM: export it (JWT_PRIVATE_KEY="$(cat ims-jwt.pem)"), the env
+# file parser reads single lines only.
+for pair in DATABASE_PASSWORD:database-password REDIS_PASSWORD:redis-password JWT_PRIVATE_KEY:jwt-private-key JWT_SECRET:jwt-secret; do
   key="${pair%%:*}"
   value=$(read_value "$key")
   [[ -n "$value" ]] || die "$key is empty — export it or set it in $ENV_FILE"

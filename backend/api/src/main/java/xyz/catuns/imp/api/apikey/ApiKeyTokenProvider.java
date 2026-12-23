@@ -1,60 +1,120 @@
 package xyz.catuns.imp.api.apikey;
 
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2TokenValidator;
+import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtException;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import xyz.catuns.imp.api.apikey.entity.ApiKey;
 import xyz.catuns.imp.api.apikey.repository.ApiKeyRepository;
-import xyz.catuns.spring.jwt.core.properties.JwtMetadata;
-import xyz.catuns.spring.jwt.core.provider.SimpleTokenProvider;
-import xyz.catuns.spring.jwt.core.provider.TokenGenerator;
-import xyz.catuns.spring.jwt.core.provider.TokenValidator;
+import xyz.catuns.spring.jwt.core.key.JwtKeys;
+import xyz.catuns.spring.jwt.core.token.JwtToken;
+import xyz.catuns.spring.jwt.core.token.TokenIssuer;
+import xyz.catuns.spring.jwt.core.token.TokenRequest;
 
+import java.time.Duration;
 import java.time.Instant;
-import java.util.Date;
-import java.util.NoSuchElementException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * Issues and validates the JWT presented as an {@link ApiKey}'s {@code Authorization: Bearer}
  * credential — the transport MCP hosted connector UIs (Claude, Perplexity) expect, since their
- * "add connector" auth field takes a bearer token, not an arbitrary custom header. Follows the
- * same jwt-core {@link SimpleTokenProvider} pattern {@code AuthTokenProvider} uses for human
- * logins, rather than a bespoke opaque-string scheme, so the credential is a structurally valid
- * JWT rather than the {@code aik_}-prefixed random string still used for the {@code X-API-Key}
- * REST/programmatic path (see {@link ApiKeyAuthFilter}).
+ * "add connector" auth field takes a bearer token, not an arbitrary custom header. The
+ * {@code aik_}-prefixed random string is still used for the {@code X-API-Key} REST path (see
+ * {@link ApiKeyAuthFilter}).
  * <p>
- * The token carries only the {@link ApiKey}'s id, as {@code sub}. {@link #generate} is always
- * called with {@code expiresAt} already set on the entity (see {@link ApiKeyService#create}), and
- * the generator overrides the provider's own fixed base duration with that per-key value, so each
- * key gets its own expiry from one shared provider instance. {@link #validate} re-resolves the row
- * on every call — so revocation is enforced even though it can't be embedded statelessly in the
- * token — and touches {@code lastUsedAt}, exactly like the {@code X-API-Key} path.
+ * The token is signed with IMS's own key and carries only the {@link ApiKey}'s id, as
+ * {@code sub}, and the audience {@value #AUDIENCE}. That audience keeps it from passing as a user
+ * token, here (IMS's self-trust accepts only the audience {@code ims}) or at a service IMS
+ * relays tokens to. Its expiry is the key's own. {@link #validate} re-resolves the row on every
+ * call, so revocation is enforced, and touches {@code lastUsedAt}, exactly like the
+ * {@code X-API-Key} path.
+ * <p>
+ * Bearer tokens issued before the jwt 2.x upgrade were HMAC-signed with {@code JWT_SECRET}. While
+ * {@code ims.api-keys.legacy-secret} is set they are still accepted, so MCP connectors keep working
+ * until their keys expire or are replaced.
  */
-public class ApiKeyTokenProvider extends SimpleTokenProvider<ApiKey> {
+public class ApiKeyTokenProvider {
 
-    public ApiKeyTokenProvider(JwtMetadata jwtProperties, ApiKeyRepository apiKeyRepository) {
-        this(jwtProperties, defaultTokenGenerator(), defaultTokenValidator(apiKeyRepository));
+    public static final String AUDIENCE = "ims-api-key";
+
+    private final TokenIssuer issuer;
+    private final NimbusJwtDecoder decoder;
+    private final NimbusJwtDecoder legacyDecoder;
+    private final ApiKeyRepository apiKeyRepository;
+
+    public ApiKeyTokenProvider(JwtKeys keys, String issuer, ApiKeyRepository apiKeyRepository, JwtKeys legacyKeys) {
+        // The expiry passed here is replaced by each key's own, in generate().
+        this.issuer = new TokenIssuer(keys, issuer, Duration.ofDays(1));
+        this.decoder = keys.decoder();
+        this.decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefaultWithIssuer(issuer), audience()));
+        this.legacyDecoder = legacyKeys == null ? null : legacyKeys.decoder();
+        this.apiKeyRepository = apiKeyRepository;
     }
 
-    public ApiKeyTokenProvider(JwtMetadata jwtProperties, TokenGenerator<ApiKey> customizer,
-                                TokenValidator<ApiKey> validator) {
-        super(jwtProperties, customizer, validator);
+    public JwtToken generate(ApiKey apiKey) {
+        TokenRequest request = TokenRequest.of(apiKey.getId().toString(), Set.of())
+                .withAudiences(List.of(AUDIENCE));
+        return issuer.issue(request, claims -> claims.expiresAt(apiKey.getExpiresAt()));
     }
 
-    public static TokenGenerator<ApiKey> defaultTokenGenerator() {
-        return (jwt, apiKey) -> jwt
-                .subject(apiKey.getId().toString())
-                .expiration(Date.from(apiKey.getExpiresAt()));
+    /**
+     * The key a bearer token stands for, or {@code null} if the token is not an API-key token
+     * (so the request can go on to the user-token check).
+     *
+     * @throws BadCredentialsException if it is one, but its key is unknown, revoked or expired
+     */
+    public ApiKey validate(String token) {
+        Jwt jwt = decode(token);
+        if (jwt == null) {
+            return null;
+        }
+        UUID apiKeyId;
+        try {
+            apiKeyId = UUID.fromString(jwt.getSubject());
+        } catch (IllegalArgumentException | NullPointerException e) {
+            return null;
+        }
+        ApiKey apiKey = apiKeyRepository.findById(apiKeyId)
+                .orElseThrow(() -> new BadCredentialsException("API key not found"));
+        if (apiKey.isRevoked()) {
+            throw new BadCredentialsException("API key has been revoked");
+        }
+        if (apiKey.getExpiresAt().isBefore(Instant.now())) {
+            throw new BadCredentialsException("API key has expired");
+        }
+        apiKey.setLastUsedAt(Instant.now());
+        return apiKeyRepository.save(apiKey);
     }
 
-    public static TokenValidator<ApiKey> defaultTokenValidator(ApiKeyRepository apiKeyRepository) {
-        return claims -> {
-            UUID apiKeyId = UUID.fromString(claims.getSubject());
-            ApiKey apiKey = apiKeyRepository.findById(apiKeyId)
-                    .orElseThrow(() -> new NoSuchElementException("API key not found"));
-            if (apiKey.isRevoked()) {
-                throw new IllegalStateException("API key has been revoked");
+    private Jwt decode(String token) {
+        List<NimbusJwtDecoder> decoders = new ArrayList<>(2);
+        decoders.add(decoder);
+        if (legacyDecoder != null) {
+            decoders.add(legacyDecoder);
+        }
+        for (NimbusJwtDecoder candidate : decoders) {
+            try {
+                return candidate.decode(token);
+            } catch (JwtException ignored) {
+                // try the next, or not an API-key token
             }
-            apiKey.setLastUsedAt(Instant.now());
-            return apiKeyRepository.save(apiKey);
-        };
+        }
+        return null;
+    }
+
+    private static OAuth2TokenValidator<Jwt> audience() {
+        OAuth2Error error = new OAuth2Error("invalid_token", "Not an API-key token", null);
+        return jwt -> jwt.getAudience() != null && jwt.getAudience().contains(AUDIENCE)
+                ? OAuth2TokenValidatorResult.success()
+                : OAuth2TokenValidatorResult.failure(error);
     }
 }

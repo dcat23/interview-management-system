@@ -47,6 +47,7 @@ Responses are `application/json`. Errors follow the standard error envelope belo
 | `marketer`  | Marketer                                                                                                                                                 |
 | `supporter` | Interview supporter                                                                                                                                      |
 | `candidate` | Candidate                                                                                                                                                |
+| `reviewer`  | Question reviewer: approves or rejects question proposals; reads questions and clients |
 | `ai_agent`  | MCP-capable AI client authenticated via `X-API-Key` or an API key's bearer JWT, resolved to the issuing supporter's identity — see [API keys](#api-keys) |
 
 ---
@@ -70,12 +71,12 @@ Authenticate and receive tokens.
 {
   "accessToken": "eyJ...",
   "refreshToken": "eyJ...",
-  "role": "supporter",
+  "roles": ["supporter", "reviewer"],
   "expiresIn": 3600
 }
 ```
 
-`role` is always lowercase (e.g., `admin`, `marketer`, `supporter`, `candidate`).
+`roles` lists every role the user holds, lowercase, in the order `candidate`, `marketer`, `supporter`, `admin`, `reviewer`. A user can hold several (for example a supporter who also reviews proposed questions); `candidate` is never combined with another. The access token's `authorities` claim carries the same roles as `ROLE_SUPPORTER`, `ROLE_REVIEWER`, and so on, and every role check accepts any one of them. The web app shows one role's pages at a time and lets the user switch. Roles an admin changes apply at the user's next login.
 
 ---
 
@@ -107,7 +108,7 @@ Invalidate the current refresh token. Access token expires naturally after TTL.
 
 ### `GET /auth/me` · all roles
 
-Returns full profile details for the authenticated user (real `id`, `name`, `email`, `role`, `active`, `createdAt`) — used to enrich a client session with the real user id instead of an email-as-id placeholder.
+Returns full profile details for the authenticated user (real `id`, `name`, `email`, `roles`, `active`, `createdAt`) — used to enrich a client session with the real user id instead of an email-as-id placeholder.
 
 **Response `200`**
 ```json
@@ -115,7 +116,7 @@ Returns full profile details for the authenticated user (real `id`, `name`, `ema
   "id": "uuid",
   "name": "string",
   "email": "string",
-  "role": "supporter",
+  "roles": ["supporter"],
   "active": true,
   "createdAt": "2024-01-15T10:00:00Z"
 }
@@ -234,15 +235,17 @@ Each tool is a thin adapter straight onto the existing service layer, in-process
 | `get_session`            | `GET /sessions/:id`                        | Fetch one session by id.                                               |
 | `search_questions`       | `GET /questions?q=`                        | Full-text, optionally scoped to a `clientId`. Capped at 20.            |
 | `list_session_questions` | `GET /sessions/:id/questions`              | All questions already linked to a session, in display order.           |
+| `check_new_questions`    | `POST /question-proposals/bulk/check`      | Up to 100 drafts: close questions, client-name hits and the proposed action per draft. Saves nothing. |
+| `list_session_proposals` | `GET /sessions/:id/question-proposals`     | The session's proposals, newest first: pending, approved or rejected with the reason. |
 
 ### Write tools
 
 | Tool                     | Equivalent REST call                        | Notes                                                                |
 |---------------------------|-----------------------------------------------|------------------------------------------------------------------------|
-| `add_questions_to_session` | `POST /sessions/:id/questions/bulk`         | Creates and links a batch in one call; per-item partial success, same as the REST endpoint. |
 | `link_existing_question`   | `POST /sessions/:id/questions`              | Links a question already in the bank — call `search_questions` first to avoid a duplicate. |
+| `propose_questions`        | `POST /question-proposals/bulk` (every row `PROPOSE`) | Sends up to 100 new questions for review; per-question outcome. A reviewer approves them into the bank, and each is linked to the session then. |
 
-Tool descriptions steer the agent to search before creating: `search_questions`/`list_session_questions` to check for an existing match, `link_existing_question` over `add_questions_to_session` when one is found.
+Tool descriptions and the server instructions steer the agent to link an existing question when one matches, and otherwise to `check_new_questions` then `propose_questions`, keeping client details in notes.
 
 ---
 
@@ -256,7 +259,7 @@ List users with optional filters.
 
 | Param | Type | Description |
 |---|---|---|
-| `role` | string | Filter by role (`ADMIN`, `MARKETER`, `SUPPORTER`, `CANDIDATE`) |
+| `role` | string | Users holding this role, among others (`ADMIN`, `MARKETER`, `SUPPORTER`, `CANDIDATE`, `REVIEWER`) |
 | `isActive` | boolean | Default `true` |
 | `page` | int | Default `0` |
 | `limit` | int | Default `20` |
@@ -269,7 +272,7 @@ List users with optional filters.
       "id": "uuid",
       "name": "string",
       "email": "string",
-      "role": "SUPPORTER",
+      "roles": ["SUPPORTER", "REVIEWER"],
       "isActive": true,
       "createdAt": "2024-01-15T10:00:00Z"
     }
@@ -292,9 +295,11 @@ Create a new user.
   "name": "Jane Smith",
   "email": "jane@example.com",
   "password": "string (min 12 chars)",
-  "role": "CANDIDATE | MARKETER | SUPPORTER | ADMIN"
+  "roles": ["SUPPORTER", "REVIEWER"]
 }
 ```
+
+`roles` takes any of `CANDIDATE`, `MARKETER`, `SUPPORTER`, `ADMIN`, `REVIEWER`: at least one, and `CANDIDATE` only on its own (`400` otherwise). `REVIEWER` approves proposed questions; it can read questions and clients.
 
 **Response `201`** — returns created user object.
 
@@ -317,10 +322,12 @@ Update user fields.
 {
   "name": "string",
   "email": "string",
-  "role": "string",
+  "roles": ["SUPPORTER"],
   "isActive": false
 }
 ```
+
+`roles` replaces the user's roles, with the same rules as `POST /users`; omit it to keep them.
 
 **Response `200`** — returns updated user object.
 
@@ -335,7 +342,7 @@ Case-insensitive partial name search, e.g. resolving "the candidate named Sarah"
 | Param   | Type   | Description                                              |
 |---------|--------|------------------------------------------------------------|
 | `query` | string | Required. Partial, case-insensitive match on name.          |
-| `role`  | string | Optional filter (`ADMIN`, `MARKETER`, `SUPPORTER`, `CANDIDATE`). Omit to search all roles. |
+| `role`  | string | Optional filter, matching users who hold it among others (`ADMIN`, `MARKETER`, `SUPPORTER`, `CANDIDATE`, `REVIEWER`). Omit to search all roles. |
 
 Results are capped at 20, sorted by name — not paginated.
 
@@ -404,7 +411,7 @@ List end clients.
 ```json
 {
   "data": [
-    { "id": "uuid", "name": "string", "industry": "string", "isActive": true }
+    { "id": "uuid", "name": "string", "industry": "string", "nameMatchMode": "BLOCK", "isActive": true }
   ],
   "total": 10,
   "page": 0,
@@ -418,8 +425,10 @@ List end clients.
 
 **Request**
 ```json
-{ "name": "Acme Corp", "industry": "Financial Services" }
+{ "name": "Acme Corp", "industry": "Financial Services", "nameMatchMode": "BLOCK" }
 ```
+
+`nameMatchMode` is optional (`BLOCK` when omitted) and only admins may send it; see [Question proposals](#question-proposals).
 
 **Response `201`** — returns created client object.
 
@@ -429,14 +438,23 @@ List end clients.
 
 **Request** (all fields optional)
 ```json
-{ "name": "string", "industry": "string", "isActive": false }
+{ "name": "string", "industry": "string", "isActive": false, "nameMatchMode": "WARN" }
 ```
+
+Changing `nameMatchMode` is admin-only (`403` for a marketer); sending the current value is not a change.
 
 **Response `200`** — returns updated client object.
 
 ---
 
 ## Question bank
+
+Questions live in the shared question bank service; IMS keeps none of its own (its `questions` and `question_versions` tables were dropped in Flyway `V5`). These endpoints keep IMS's shape and map it onto the bank:
+
+- `topic` is the bank's tags: split on commas when written, joined with `", "` when read.
+- `clientId` and `round` come from the sessions a question is linked to. They are filled only when the list is filtered by `clientId`, and a question appears under a client only once one of its sessions links it. A create checks `clientId` but stores neither field.
+- `updatedBy` and `updatedAt` are null; the bank keeps them in its audit.
+- The bank checks the caller's role again with the caller's own token. If it is down, these endpoints answer `503 QUESTION_BANK_UNAVAILABLE`.
 
 ### `GET /questions` · `admin` `marketer` `supporter` `ai_agent`
 
@@ -446,9 +464,9 @@ List active questions with optional filters.
 
 | Param      | Type   | Description                                                          |
 |------------|--------|-----------------------------------------------------------------------|
-| `q`        | string | Full-text search across topic and body (PostgreSQL `plainto_tsquery`, ranked by relevance). When present, `topic` is ignored; `clientId` still applies. |
-| `clientId` | uuid   | Filter by end client                                                   |
-| `topic`    | string | Partial match on topic. Ignored when `q` is present.                  |
+| `q`        | string | Full-text search, ranked by the bank. When present, `topic` is ignored; `clientId` still applies (looking through at most 1,000 bank results). |
+| `clientId` | uuid   | Questions asked in this client's sessions                              |
+| `topic`    | string | Questions having all of these tags (comma-separated, case ignored). Ignored when `q` is present. |
 | `page`     | int    | Default `0`                                                            |
 | `limit`    | int    | Default `20`                                                           |
 
@@ -480,7 +498,7 @@ List active questions with optional filters.
 
 ### `POST /questions` · `admin`
 
-Create a question in the bank. `createdBy` set from JWT. `version` defaults to `1`.
+Create a question in the bank, as the caller (the bank's `createdBy`). `version` starts at `1`. `clientId` must exist but is not stored, nor is `round` (see above); link the question to a session to place it. Supporters and AI agents add questions through [question proposals](#question-proposals).
 
 **Request**
 ```json
@@ -506,7 +524,7 @@ Get a single question including version history metadata.
 
 ### `PATCH /questions/:id` · `admin`
 
-Update question content. Always increments `version` on save. `updatedBy` set from JWT. Previous version is archived in `question_versions`.
+Update question content. A changed `body` adds a version in the bank (earlier versions are kept there); `topic` replaces the tags; `round` is ignored.
 
 **Request** (all fields optional)
 ```json
@@ -997,9 +1015,13 @@ Prefix matches rank ahead of mid-string matches, then most-used first. Capped at
 
 ## Session questions
 
-### `GET /sessions/:id/questions` · `admin` `marketer` `supporter` `candidate` `ai_agent`
+### `GET /sessions/:id/questions` · `admin` `marketer` `supporter` `reviewer` `candidate` `ai_agent`
 
 Get questions linked to a session, ordered by `displayOrder`. `topic` and `body` are joined from the linked question so the list renders without a per-question lookup.
+
+**Role constraint:** a candidate reads only the sessions of their own processes (`403` otherwise), and gets `notes` as `null`: notes are the supporters' annotations. Staff read any session, notes included; a supporter need not be assigned to it.
+
+If the question bank is down, the session's cached list is served when present; otherwise `503` `QUESTION_BANK_UNAVAILABLE`.
 
 **Response `200`** — array of session-question objects.
 
@@ -1017,6 +1039,39 @@ Get questions linked to a session, ordered by `displayOrder`. `topic` and `body`
   }
 ]
 ```
+
+---
+
+### `GET /sessions/:id/prep` · `admin` `marketer` `supporter` `reviewer` `candidate` `ai_agent`
+
+Prep for an interview: the questions asked in every session with the same client and round as this one, this session included, each question once. Rounds match ignoring case and repeated spaces, so `2nd round` and `2nd  Round` are one round. Questions are ordered by the lowest `displayOrder` they were asked at, then by the earliest session. Questions the bank no longer has are left out.
+
+**Role constraint:** as for `GET /sessions/:id/questions`: a candidate reads only their own sessions, and gets `notes` as `null`; prep shows them questions from other candidates' sessions with the client, never those sessions' notes.
+
+**Response `200`**
+
+```json
+{
+  "sessionId": "uuid",
+  "clientId": "uuid",
+  "round": "2nd round",
+  "sessions": 2,
+  "questions": [
+    {
+      "questionId": "uuid",
+      "topic": "spring",
+      "body": "string",
+      "displayOrder": 1,
+      "timesAsked": 2,
+      "notes": ["string"]
+    }
+  ]
+}
+```
+
+`sessions` counts the matched sessions; `timesAsked` is in how many of them the question was linked; `notes` holds the non-blank notes from those links (`null` for a candidate).
+
+Each session's list comes from the same per-session cache as `GET /sessions/:id/questions`, so with the bank down prep still answers when every matched session is cached, and returns `503` `QUESTION_BANK_UNAVAILABLE` otherwise, never a partial or empty list.
 
 ---
 
@@ -1042,59 +1097,6 @@ Returns `404` if the question is inactive or does not exist.
 
 ---
 
-### `POST /sessions/:id/questions/bulk` · `admin` `supporter` `ai_agent`
-
-Create and link a batch of new questions to this session in one call — the endpoint an AI agent's `add_questions_to_session` tool call and the REST bulk-import path both use. Each item is created and linked as its own unit of work: one bad item (unknown `clientId`, missing required field) does **not** roll back the rest of the batch.
-
-**Role constraint:** Supporter must be the assigned supporter for this session — this endpoint does not loosen human-caller authorization. AI agent writes are **not** scoped to an assignment, same as `POST /sessions/:id/questions`.
-
-**Request**
-```json
-{
-  "questions": [
-    {
-      "clientId": "uuid",
-      "topic": "string",
-      "round": "string",
-      "body": "string",
-      "displayOrder": 1,
-      "notes": "string (optional)"
-    }
-  ]
-}
-```
-
-`questions` must be non-empty.
-
-**Response `201`**
-```json
-{
-  "totalItems": 5,
-  "created": 4,
-  "failed": 1,
-  "results": [
-    {
-      "itemIndex": 0,
-      "outcome": "CREATED",
-      "questionId": "uuid",
-      "sessionQuestionId": "uuid",
-      "error": null
-    },
-    {
-      "itemIndex": 2,
-      "outcome": "FAILED",
-      "questionId": null,
-      "sessionQuestionId": null,
-      "error": "Client not found: uuid"
-    }
-  ]
-}
-```
-
-`201` is returned even when some items fail — check `results[].outcome` for per-item status.
-
----
-
 ### `DELETE /sessions/:id/questions/:question_id` · `admin` `supporter`
 
 Unlink a question from a session. The question remains in the bank.
@@ -1102,6 +1104,225 @@ Unlink a question from a session. The question remains in the bank.
 **Role constraint:** Supporter must be the assigned supporter for this session.
 
 **Response `204`** No content.
+
+---
+
+## Question proposals
+
+New questions enter the question bank through proposals. A supporter (or an admin, or an AI agent) drafts a question for a session; IMS shows close existing questions, so one can be linked instead, and checks the draft for client names. Otherwise the draft waits as `PENDING` until a reviewer approves it, which creates the question in the bank under the reviewer's identity and links it to the session, or rejects it with a reason. The bank holds no approval state.
+
+**Client-name check.** The draft's text and topics are compared with every client's name: whole words, case ignored, any whitespace between a name's words. Notes are not checked; client details belong there. A client's `nameMatchMode` decides what a hit does: `BLOCK` (default) refuses the draft with `422`; `WARN`, for names that are also common words or technologies (Oracle, Target), lets it through and shows it to the reviewer. Admins set the mode (`PATCH /clients/:id`).
+
+**Close questions.** Up to 5 active questions sharing words with the draft, best first. `sameText` marks one whose body equals the draft after trimming, collapsing whitespace and ignoring case.
+
+**Proposal object**
+```json
+{
+  "id": "uuid",
+  "sessionId": "uuid",
+  "clientId": "uuid",
+  "clientName": "Acme Corp",
+  "round": "Round 1",
+  "body": "Explain the Java memory model.",
+  "tags": ["java", "concurrency"],
+  "notes": "string | null",
+  "displayOrder": 3,
+  "status": "PENDING | APPROVED | REJECTED",
+  "matches": [{ "id": "uuid", "body": "string | null", "topic": "string | null", "sameText": false }],
+  "clientNameWarnings": [{ "clientId": "uuid", "clientName": "Oracle", "mode": "WARN", "field": "BODY | TAG" }],
+  "proposedBy": { "id": "uuid", "name": "string" },
+  "reviewedBy": { "id": "uuid", "name": "string" },
+  "reviewedAt": "ISO 8601 | null",
+  "rejectionReason": "string | null",
+  "createdQuestionId": "uuid | null",
+  "createdAt": "ISO 8601"
+}
+```
+
+`matches[].body` is null when the question is no longer available, or when the bank is down while proposals are listed.
+
+**`422` client name**
+```json
+{
+  "status": 422,
+  "detail": "The question names a client (Acme Corp). Move client details into the notes.",
+  "code": "CLIENT_NAME_IN_QUESTION",
+  "hits": [{ "clientId": "uuid", "clientName": "Acme Corp", "mode": "BLOCK", "field": "BODY" }]
+}
+```
+
+---
+
+### `POST /question-proposals/check` · `admin` `supporter` `ai_agent`
+
+What submitting the draft would find. Saves nothing.
+
+**Role constraint:** as for `POST /sessions/:id/questions`: a supporter must be assigned to the session.
+
+**Request**
+```json
+{ "sessionId": "uuid", "body": "string", "tags": ["string"] }
+```
+
+**Response `200`**
+```json
+{
+  "matches": [{ "id": "uuid", "body": "string", "topic": "string", "sameText": false }],
+  "clientNameHits": [{ "clientId": "uuid", "clientName": "string", "mode": "BLOCK", "field": "BODY" }],
+  "blocked": true
+}
+```
+
+`blocked` is true when any hit is `BLOCK`.
+
+---
+
+### `POST /question-proposals` · `admin` `supporter` `ai_agent`
+
+Submit a draft for review. Same role constraint as the check.
+
+**Request**
+```json
+{
+  "sessionId": "uuid",
+  "body": "string",
+  "tags": ["string"],
+  "notes": "string (optional)",
+  "displayOrder": 1
+}
+```
+
+`tags` are trimmed, de-duplicated ignoring case, and split on commas; when none are given, the session's technology is used. `notes` and `displayOrder` are used for the session link on approval.
+
+**Response `201`** — the new proposal. **`200`** — the proposal already pending for the same draft in this session (trimmed, whitespace collapsed, case ignored). **`422`** `CLIENT_NAME_IN_QUESTION` — the draft names a `BLOCK` client.
+
+---
+
+### `POST /question-proposals/bulk/check` · `admin` `supporter` `ai_agent`
+
+The bulk upload's review list: each row's close questions, client-name hits and proposed action. Saves nothing; the uploader then applies their choices with `POST /question-proposals/bulk`. Same role constraint as the check.
+
+**Request** (1 to 100 rows; a blank row is reported, not refused)
+```json
+{
+  "sessionId": "uuid",
+  "rows": [{ "body": "string", "tags": ["string"], "notes": "string (optional)" }]
+}
+```
+
+**Response `200`**
+```json
+{
+  "rows": [
+    {
+      "index": 0,
+      "body": "string",
+      "tags": ["string"],
+      "notes": "string | null",
+      "action": "PROPOSE",
+      "questionId": "uuid | null",
+      "pendingProposalId": "uuid | null",
+      "duplicateOfRow": "number | null",
+      "matches": [{ "id": "uuid", "body": "string", "topic": "string", "sameText": false }],
+      "clientNameHits": [{ "clientId": "uuid", "clientName": "string", "mode": "WARN", "field": "BODY" }],
+      "error": "string | null"
+    }
+  ],
+  "counts": { "PROPOSE": 94, "LINK": 1, "ALREADY_LINKED": 1, "ALREADY_PENDING": 1, "DUPLICATE": 1, "BLOCKED": 1, "INVALID": 1 }
+}
+```
+
+| `action` | Meaning |
+|---|---|
+| `PROPOSE` | Nothing with the same text: send it for review |
+| `LINK` | A question with the same text exists (`questionId`): link it. Wins over a client-name hit, since linking adds no text |
+| `ALREADY_LINKED` | The same-text question is already linked to the session |
+| `ALREADY_PENDING` | The same draft already waits for review in the session (`pendingProposalId`) |
+| `DUPLICATE` | An earlier row has the same text (`duplicateOfRow`, from 0); not searched |
+| `BLOCKED` | Names a `BLOCK` client; move the detail into the notes |
+| `INVALID` | No question text (`error`) |
+
+`tags` are what a proposal would carry (the session's technology when none were given). **`400`** — no rows or more than 100.
+
+---
+
+### `POST /question-proposals/bulk` · `admin` `supporter` `ai_agent`
+
+Applies the uploader's choice for each row. Each row is its own transaction: one failure does not undo the others. Proposals made here wait for a reviewer like any other; nothing reaches the bank until approval.
+
+**Request** (1 to 100 rows)
+```json
+{
+  "sessionId": "uuid",
+  "rows": [
+    { "choice": "PROPOSE", "body": "string", "tags": ["string"], "notes": "string", "displayOrder": 3 },
+    { "choice": "LINK", "questionId": "uuid", "notes": "string", "displayOrder": 4 },
+    { "choice": "SKIP" }
+  ]
+}
+```
+
+**Response `200`**
+```json
+{
+  "total": 3, "proposed": 1, "linked": 1, "skipped": 1, "failed": 0,
+  "results": [
+    { "index": 0, "outcome": "PROPOSED", "proposalId": "uuid", "questionId": null, "error": null, "code": null }
+  ]
+}
+```
+
+`outcome` is `PROPOSED`, `ALREADY_PENDING` (counted in `proposed`), `LINKED`, `SKIPPED` or `FAILED`, with `error` and, for a client name, `code` `CLIENT_NAME_IN_QUESTION`. The checks run again, so a row that changed since the review list is still refused.
+
+---
+
+### `GET /question-proposals` · `admin` `reviewer`
+
+**Query params:** `status` (`PENDING`, `APPROVED`, `REJECTED`; all when omitted), `page` / `limit`, `sort` (default `createdAt,asc`).
+
+**Response `200`** — pagination envelope of proposal objects.
+
+---
+
+### `GET /sessions/:id/question-proposals` · `admin` `reviewer` `supporter` `ai_agent`
+
+Every proposal for the session, newest first. A supporter must be assigned to the session.
+
+**Response `200`** — array of proposal objects.
+
+---
+
+### `GET /question-proposals/:id` · `admin` `reviewer` `proposer`
+
+**Response `200`** — proposal object. `403` for anyone else.
+
+---
+
+### `POST /question-proposals/:id/approve` · `admin` `reviewer`
+
+Creates the question in the bank as the caller (the bank's `createdBy` and audit name the reviewer), links it to the proposal's session with its notes and display order, and marks the proposal `APPROVED`.
+
+**Request** (optional; each field replaces the draft's)
+```json
+{ "body": "string", "tags": ["string"] }
+```
+
+Edits are checked for client names again (`422`). If the bank refuses or is down, nothing changes and the proposal stays `PENDING`.
+
+**Response `200`** — the approved proposal, with `createdQuestionId`. **`409`** — already approved or rejected.
+
+---
+
+### `POST /question-proposals/:id/reject` · `admin` `reviewer`
+
+**Request**
+```json
+{ "reason": "string" }
+```
+
+Nothing is created; the reason is kept and shown to the proposer.
+
+**Response `200`** — the rejected proposal. **`400`** — blank reason. **`409`** — already reviewed.
 
 ---
 

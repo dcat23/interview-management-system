@@ -9,17 +9,13 @@ import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 import xyz.catuns.imp.api.client.entity.Client;
 import xyz.catuns.imp.api.client.repository.ClientRepository;
-import xyz.catuns.imp.api.question.entity.Question;
-import xyz.catuns.imp.api.question.repository.QuestionRepository;
+import xyz.catuns.imp.api.question.BankQuestionService.ExportRow;
 
 /**
  * Renders the active question bank as a Markdown document, either grouped by client and then
@@ -28,24 +24,21 @@ import xyz.catuns.imp.api.question.repository.QuestionRepository;
  */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class QuestionExportService {
 
-    private static final Sort EXPORT_SORT = Sort.by("clientId").ascending().and(Sort.by("topic").ascending());
-
-    private final QuestionRepository questionRepository;
     private final ClientRepository clientRepository;
+    private final BankQuestionService bank;
 
     /**
      * {@code ## Client name} headers, with each client's questions grouped under {@code ### Topic}.
      */
-    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','REVIEWER','AI_AGENT')")
     public String exportByClient(UUID clientId) {
-        List<Question> questions = findActiveQuestions(clientId);
+        List<ExportRow> questions = findActiveQuestions(clientId);
         Map<UUID, String> clientNames = resolveClientNames(questions);
 
-        Map<UUID, List<Question>> byClient = questions.stream()
-                .collect(Collectors.groupingBy(Question::getClientId, LinkedHashMap::new, Collectors.toList()));
+        Map<UUID, List<ExportRow>> byClient = questions.stream()
+                .collect(Collectors.groupingBy(ExportRow::clientId, LinkedHashMap::new, Collectors.toList()));
 
         List<UUID> orderedClientIds = new ArrayList<>(byClient.keySet());
         orderedClientIds.sort(Comparator.comparing(
@@ -59,10 +52,10 @@ public class QuestionExportService {
         for (UUID id : orderedClientIds) {
             md.append("## ").append(clientNames.getOrDefault(id, "Unknown client")).append("\n\n");
 
-            Map<String, List<Question>> byTopic = byClient.get(id).stream()
-                    .collect(Collectors.groupingBy(Question::getTopic, TreeMap::new, Collectors.toList()));
+            Map<String, List<ExportRow>> byTopic = byClient.get(id).stream()
+                    .collect(Collectors.groupingBy(QuestionExportService::topicOf, TreeMap::new, Collectors.toList()));
 
-            for (Map.Entry<String, List<Question>> topicEntry : byTopic.entrySet()) {
+            for (Map.Entry<String, List<ExportRow>> topicEntry : byTopic.entrySet()) {
                 md.append("### ").append(topicEntry.getKey()).append("\n\n");
                 appendQuestions(md, topicEntry.getValue());
             }
@@ -74,24 +67,24 @@ public class QuestionExportService {
     /**
      * {@code ## Topic} headers, with each topic's questions grouped under {@code ### Client name}.
      */
-    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','AI_AGENT')")
+    @PreAuthorize("hasAnyRole('ADMIN','MARKETER','SUPPORTER','REVIEWER','AI_AGENT')")
     public String exportByTopic(UUID clientId) {
-        List<Question> questions = findActiveQuestions(clientId);
+        List<ExportRow> questions = findActiveQuestions(clientId);
         Map<UUID, String> clientNames = resolveClientNames(questions);
 
-        Map<String, List<Question>> byTopic = questions.stream()
-                .collect(Collectors.groupingBy(Question::getTopic, TreeMap::new, Collectors.toList()));
+        Map<String, List<ExportRow>> byTopic = questions.stream()
+                .collect(Collectors.groupingBy(QuestionExportService::topicOf, TreeMap::new, Collectors.toList()));
 
         StringBuilder md = new StringBuilder("# Question Bank Export\n\n");
         if (byTopic.isEmpty()) {
             return md.append("_No questions found._\n").toString();
         }
 
-        for (Map.Entry<String, List<Question>> topicEntry : byTopic.entrySet()) {
+        for (Map.Entry<String, List<ExportRow>> topicEntry : byTopic.entrySet()) {
             md.append("## ").append(topicEntry.getKey()).append("\n\n");
 
-            Map<UUID, List<Question>> byClient = topicEntry.getValue().stream()
-                    .collect(Collectors.groupingBy(Question::getClientId, LinkedHashMap::new, Collectors.toList()));
+            Map<UUID, List<ExportRow>> byClient = topicEntry.getValue().stream()
+                    .collect(Collectors.groupingBy(ExportRow::clientId, LinkedHashMap::new, Collectors.toList()));
 
             List<UUID> orderedClientIds = new ArrayList<>(byClient.keySet());
             orderedClientIds.sort(Comparator.comparing(
@@ -106,24 +99,28 @@ public class QuestionExportService {
         return md.toString();
     }
 
-    private List<Question> findActiveQuestions(UUID clientId) {
-        Specification<Question> spec = (root, query, cb) -> cb.isTrue(root.get("active"));
-        if (clientId != null) {
-            spec = spec.and((root, query, cb) -> cb.equal(root.get("clientId"), clientId));
-        }
-        return questionRepository.findAll(spec, EXPORT_SORT);
+    /**
+     * A question appears once for every client and round it was asked in (client and round come
+     * from the sessions); questions never asked in a session are left out.
+     */
+    private List<ExportRow> findActiveQuestions(UUID clientId) {
+        return bank.exportRows(clientId);
     }
 
-    private Map<UUID, String> resolveClientNames(List<Question> questions) {
-        List<UUID> clientIds = questions.stream().map(Question::getClientId).distinct().toList();
+    private static String topicOf(ExportRow row) {
+        return row.topic() == null || row.topic().isBlank() ? "Untagged" : row.topic();
+    }
+
+    private Map<UUID, String> resolveClientNames(List<ExportRow> questions) {
+        List<UUID> clientIds = questions.stream().map(ExportRow::clientId).distinct().toList();
         return clientRepository.findAllById(clientIds).stream()
                 .collect(Collectors.toMap(Client::getId, Client::getName));
     }
 
-    private void appendQuestions(StringBuilder md, List<Question> questions) {
-        for (Question question : questions) {
-            md.append("- **[").append(question.getRound()).append("]** ")
-                    .append(question.getBody().replace("\n", " ").trim())
+    private void appendQuestions(StringBuilder md, List<ExportRow> questions) {
+        for (ExportRow question : questions) {
+            md.append("- **[").append(question.round()).append("]** ")
+                    .append(question.body().replace("\n", " ").trim())
                     .append("\n");
         }
         md.append("\n");

@@ -1,9 +1,6 @@
 package xyz.catuns.imp.api.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.Cache;
 import org.springframework.cache.annotation.CachingConfigurer;
@@ -13,8 +10,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
+import org.springframework.data.redis.cache.RedisCacheWriter;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 
 import java.time.Duration;
@@ -33,14 +31,13 @@ public class CacheConfig implements CachingConfigurer {
     public static final String SESSION_ROUNDS       = "session-rounds";
     public static final String PROCESS_TECHNOLOGIES = "process-technologies";
 
-    private GenericJackson2JsonRedisSerializer redisSerializer() {
-        ObjectMapper om = new ObjectMapper()
-                .registerModule(new JavaTimeModule())
-                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .activateDefaultTyping(
-                        BasicPolymorphicTypeValidator.builder().allowIfSubType(Object.class).build(),
-                        ObjectMapper.DefaultTyping.NON_FINAL);
-        return new GenericJackson2JsonRedisSerializer(om);
+    // Jackson 3: java.time support is built in and dates are written as ISO strings by default.
+    // Entries written by the Jackson 2 serializer before the upgrade may not read back; the
+    // CacheErrorHandler below treats that as a miss, and the TTLs clear them within 30 minutes.
+    private GenericJacksonJsonRedisSerializer redisSerializer() {
+        return GenericJacksonJsonRedisSerializer.builder()
+                .enableDefaultTyping(BasicPolymorphicTypeValidator.builder().allowIfSubType(Object.class).build())
+                .build();
     }
 
     @Bean
@@ -59,7 +56,10 @@ public class CacheConfig implements CachingConfigurer {
                 SESSION_ROUNDS,       base.entryTtl(Duration.ofMinutes(30)),
                 PROCESS_TECHNOLOGIES, base.entryTtl(Duration.ofMinutes(30)));
 
-        return RedisCacheManager.builder(connectionFactory)
+        // Spring Data Redis 4 evicts and clears asynchronously by default, so a read right after
+        // a @CacheEvict method could still find the stale entry. Writes finish before returning.
+        RedisCacheWriter writer = RedisCacheWriter.create(connectionFactory, writes -> writes.immediateWrites());
+        return RedisCacheManager.builder(writer)
                 .cacheDefaults(base.entryTtl(Duration.ofHours(1)))
                 .withInitialCacheConfigurations(perCache)
                 .build();

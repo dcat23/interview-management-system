@@ -1,12 +1,12 @@
 package xyz.catuns.imp.api.client;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -76,7 +76,7 @@ class ClientControllerTest {
             user.setName(name);
             user.setEmail(email);
             user.setPassword(passwordEncoder.encode(password));
-            user.setRole(role);
+            user.setRoles(java.util.Set.of(role));
             return userRepository.save(user);
         });
     }
@@ -98,7 +98,7 @@ class ClientControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new LoginRequest(email, password))))
                 .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(response).get("accessToken").asText();
+        return objectMapper.readTree(response).get("accessToken").asString();
     }
 
     @Nested
@@ -143,9 +143,9 @@ class ClientControllerTest {
                     .andExpect(status().isOk())
                     .andReturn().getResponse().getContentAsString();
 
-            com.fasterxml.jackson.databind.JsonNode data = objectMapper.readTree(response).get("data");
+            tools.jackson.databind.JsonNode data = objectMapper.readTree(response).get("data");
             java.util.List<String> names = new java.util.ArrayList<>();
-            data.forEach(node -> names.add(node.get("name").asText()));
+            data.forEach(node -> names.add(node.get("name").asString()));
 
             org.assertj.core.api.Assertions.assertThat(names)
                     .containsExactly("Sort-Fixture-A Corp", "Sort-Fixture-B Corp");
@@ -239,7 +239,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 201 for admin")
         void adminCanCreateClient() throws Exception {
-            CreateClientRequest request = new CreateClientRequest("Acme Corp", "Finance");
+            CreateClientRequest request = new CreateClientRequest("Acme Corp", "Finance", null);
 
             mockMvc.perform(post("/clients")
                             .header("Authorization", "Bearer " + adminToken)
@@ -253,7 +253,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 201 for marketer")
         void marketerCanCreateClient() throws Exception {
-            CreateClientRequest request = new CreateClientRequest("Beta Ltd", "Healthcare");
+            CreateClientRequest request = new CreateClientRequest("Beta Ltd", "Healthcare", null);
 
             mockMvc.perform(post("/clients")
                             .header("Authorization", "Bearer " + marketerToken)
@@ -265,7 +265,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 403 for supporter")
         void supporterCannotCreateClient() throws Exception {
-            CreateClientRequest request = new CreateClientRequest("Gamma Inc", "Retail");
+            CreateClientRequest request = new CreateClientRequest("Gamma Inc", "Retail", null);
 
             mockMvc.perform(post("/clients")
                             .header("Authorization", "Bearer " + supporterToken)
@@ -277,7 +277,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 403 for candidate")
         void candidateCannotCreateClient() throws Exception {
-            CreateClientRequest request = new CreateClientRequest("Delta LLC", "Energy");
+            CreateClientRequest request = new CreateClientRequest("Delta LLC", "Energy", null);
 
             mockMvc.perform(post("/clients")
                             .header("Authorization", "Bearer " + candidateToken)
@@ -304,7 +304,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 200 for admin")
         void adminCanUpdateClient() throws Exception {
-            UpdateClientRequest request = new UpdateClientRequest("Renamed Corp", null, null);
+            UpdateClientRequest request = new UpdateClientRequest("Renamed Corp", null, null, null);
 
             mockMvc.perform(patch("/clients/" + existingClientId)
                             .header("Authorization", "Bearer " + adminToken)
@@ -317,7 +317,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 200 for marketer")
         void marketerCanUpdateClient() throws Exception {
-            UpdateClientRequest request = new UpdateClientRequest(null, "Updated Industry", null);
+            UpdateClientRequest request = new UpdateClientRequest(null, "Updated Industry", null, null);
 
             mockMvc.perform(patch("/clients/" + existingClientId)
                             .header("Authorization", "Bearer " + marketerToken)
@@ -329,7 +329,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 403 for supporter")
         void supporterCannotUpdateClient() throws Exception {
-            UpdateClientRequest request = new UpdateClientRequest("Hacked Name", null, null);
+            UpdateClientRequest request = new UpdateClientRequest("Hacked Name", null, null, null);
 
             mockMvc.perform(patch("/clients/" + existingClientId)
                             .header("Authorization", "Bearer " + supporterToken)
@@ -341,7 +341,7 @@ class ClientControllerTest {
         @Test
         @DisplayName("returns 404 for non-existent client")
         void notFoundForMissingClient() throws Exception {
-            UpdateClientRequest request = new UpdateClientRequest("Name", null, null);
+            UpdateClientRequest request = new UpdateClientRequest("Name", null, null, null);
 
             mockMvc.perform(patch("/clients/" + UUID.randomUUID())
                             .header("Authorization", "Bearer " + adminToken)

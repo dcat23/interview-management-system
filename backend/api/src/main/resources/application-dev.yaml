@@ -24,3 +24,7 @@ logging:
       catuns:
         imp:
           api: debug
+ims:
+  jwt:
+    # Without JWT_PRIVATE_KEY, sign with a key generated at startup (tokens end on restart).
+    ephemeral-key: true

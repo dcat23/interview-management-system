@@ -4,7 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -73,7 +73,7 @@ class SessionAutoTransitionJobTest {
             user.setName(name);
             user.setEmail(email);
             user.setPassword(passwordEncoder.encode("Password123!"));
-            user.setRole(role);
+            user.setRoles(java.util.Set.of(role));
             return userRepository.save(user);
         });
     }

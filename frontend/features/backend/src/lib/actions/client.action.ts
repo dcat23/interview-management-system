@@ -1,9 +1,10 @@
 'use server';
 
-import { getClients, createClient } from './client';
+import { getClients, createClient, updateClient } from './client';
 import {
   type CreateClientRequest,
   type GetClientsRequest,
+  type UpdateClientRequest,
 } from '../types/client';
 
 /**
@@ -20,4 +21,11 @@ export async function getClientsAction(options?: GetClientsRequest) {
  */
 export async function createClientAction(options: CreateClientRequest) {
   return createClient(options);
+}
+
+/**
+ * [update-client]
+ */
+export async function updateClientAction(options: UpdateClientRequest) {
+  return updateClient(options);
 }

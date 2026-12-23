@@ -79,6 +79,7 @@ from `1024` to `1280` to give the sidecar headroom without shrinking the api con
         { "name": "DB_PASSWORD",      "valueFrom": "arn:aws:secretsmanager:...::db-password" },
         { "name": "REDIS_URL",        "valueFrom": "arn:aws:secretsmanager:...::redis-url" },
         { "name": "KAFKA_BROKERS",    "valueFrom": "arn:aws:secretsmanager:...::kafka-brokers" },
+        { "name": "JWT_PRIVATE_KEY",  "valueFrom": "arn:aws:secretsmanager:...::jwt-private-key" },
         { "name": "JWT_SECRET",       "valueFrom": "arn:aws:secretsmanager:...::jwt-secret" }
       ],
       "dependsOn": [

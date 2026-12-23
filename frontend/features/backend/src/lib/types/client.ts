@@ -31,3 +31,18 @@ export const createClientSchema = z.object({
 });
 export type CreateClientRequest = z.infer<typeof createClientSchema>;
 export type CreateClientResponse = Client;
+
+/**
+ * [update-client]
+ *
+ * PATCH /clients/:id. Admin and marketer; only admins may change `nameMatchMode`.
+ */
+export const updateClientSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().trim().min(1).optional(),
+  industry: z.string().trim().optional(),
+  active: z.boolean().optional(),
+  nameMatchMode: z.enum(['BLOCK', 'WARN']).optional(),
+});
+export type UpdateClientRequest = z.infer<typeof updateClientSchema>;
+export type UpdateClientResponse = Client;

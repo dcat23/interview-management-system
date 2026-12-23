@@ -12,6 +12,13 @@ app:
     title: '@project.name@'
     version: '@project.version@'
 spring:
+  http:
+    serviceclient:
+      # The question bank (see questionbank/QuestionBankClientConfig).
+      question-bank:
+        base-url: ${QUESTION_BANK_URL:http://localhost:8080}
+        connect-timeout: 2s
+        read-timeout: 5s
   threads:
     virtual:
       enabled: true
@@ -21,11 +28,16 @@ spring:
         name: imp-question-capture-mcp-server
         version: "1.0.0"
         type: sync
+        # Spring AI 2.x defaults to the streamable transport; connectors are set up with /mcp/sse.
+        protocol: sse
         instructions: >
           Tools for looking up interview clients, candidates, sessions, and existing questions,
-          and for capturing new interview questions directly onto the active session. Search
-          before creating: use search_questions/list_session_questions to check for an existing
-          match, and link_existing_question instead of add_questions_to_session when one is found.
+          and for capturing interview questions onto the active session. Link an existing
+          question with link_existing_question when one matches (search_questions,
+          list_session_questions). For new questions call check_new_questions, then
+          propose_questions: a reviewer approves them into the question bank, and
+          list_session_proposals shows what waits or was rejected. Keep client names out of
+          question text and tags; put client details in notes.
         sse-endpoint: /mcp/sse
         sse-message-endpoint: /mcp/message
         # Spring AI's default ToolCallbackConverterAutoConfiguration builds McpSchema.Tool
@@ -67,7 +79,7 @@ spring:
     producer:
       retries: 10
       acks: all
-      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       properties:
         "delivery.timeout.ms": 60000
@@ -77,7 +89,7 @@ spring:
         "enable.idempotence": true
     bootstrap-servers: ${BOOTSTRAP_SERVERS:localhost:9092}
     consumer:
-      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
       group-id: api-group
       properties:
         "spring.json.trusted.packages": "xyz.catuns.ims.api.*"
@@ -122,10 +134,12 @@ management:
   tracing:
     sampling:
       probability: 1.0
+# jwt starter 2.x. Tokens are RS256-signed with ims.jwt.private-key (see JwtKeyConfig) and
+# published at /.well-known/jwks.json. sub is the user's email, uid the user ID, authorities the
+# ROLE_* roles. The issuer id is what other services (the question bank) trust.
 jwt:
-  secret: ${JWT_SECRET}
-  issuer: ${spring.application.name}
-  expiration: PT1H
+  issuer: ims
+  expiration: ${JWT_EXPIRATION:PT1H}
   security:
     public-paths:
       - /auth/login
@@ -134,3 +148,22 @@ jwt:
       - /swagger-ui/**
       - /v3/api-docs/**
       - /error/**
+ims:
+  # Questions live in the question bank (spring.http.serviceclient.question-bank).
+  question-bank:
+    # The bank's events clear cached session question lists (questionbank/QuestionCacheInvalidator).
+    # One group for all instances: the cache is shared in Redis. A new group reads the retained
+    # events from the start, once: clearing is idempotent, and it may subscribe before the bank has
+    # created its topics.
+    events:
+      group-id: ${QUESTION_BANK_EVENTS_GROUP:ims-question-cache}
+      auto-offset-reset: earliest
+  jwt:
+    # PEM of the RSA signing key. Required unless ims.jwt.ephemeral-key is true.
+    private-key: ${JWT_PRIVATE_KEY:}
+    key-id: ${JWT_KEY_ID:ims-1}
+    ephemeral-key: false
+  api-keys:
+    # API-key bearer tokens issued before the upgrade were signed with JWT_SECRET. Accepted while
+    # this is set; drop it once those keys have expired or been replaced.
+    legacy-secret: ${JWT_SECRET:}

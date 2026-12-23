@@ -4,6 +4,8 @@ import xyz.catuns.imp.api.user.entity.UserRole;
 
 import java.util.UUID;
 
+import java.util.List;
+
 /**
  * Minimal, low-exposure projection of a user for name-search resolution (e.g. an AI agent
  * looking up a candidate or supporter by name). Deliberately excludes email, active status,
@@ -12,6 +14,6 @@ import java.util.UUID;
 public record UserLookupResponse(
         UUID id,
         String name,
-        UserRole role
+        List<UserRole> roles
 ) {
 }

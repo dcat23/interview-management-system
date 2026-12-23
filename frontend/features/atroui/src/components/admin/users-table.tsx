@@ -21,7 +21,7 @@ import {
   TableRow,
 } from '../ui/common/table';
 import { formatDate } from '../supporter/settings-fields';
-import { ROLE_LABEL, UserRoleBadge } from './user-role-badge';
+import { ROLE_LABEL, UserRoleBadges } from './user-role-badge';
 import { UserFormDialog } from './user-form-dialog';
 
 const PAGE_LIMIT = 20;
@@ -223,7 +223,7 @@ export function UsersTable({ currentUserEmail }: Props) {
                   </div>
                 </TableCell>
                 <TableCell>
-                  <UserRoleBadge role={user.role} />
+                  <UserRoleBadges roles={user.roles} />
                 </TableCell>
                 <TableCell className="text-sm text-muted-foreground">{user.email}</TableCell>
                 <TableCell>
