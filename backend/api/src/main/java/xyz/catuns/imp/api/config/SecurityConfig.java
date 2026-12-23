@@ -24,6 +24,7 @@ import xyz.catuns.imp.api.apikey.ApiKeyTokenProvider;
 import xyz.catuns.imp.api.apikey.repository.ApiKeyRepository;
 import xyz.catuns.imp.api.auth.RedisRevokedTokens;
 import xyz.catuns.imp.api.auth.UserIdClaim;
+import xyz.catuns.imp.api.oauth.OAuthProperties;
 import xyz.catuns.imp.api.user.repository.UserRepository;
 import xyz.catuns.spring.jwt.autoconfigure.properties.JwtSecurityProperties;
 import xyz.catuns.spring.jwt.core.key.JwtKeys;
@@ -41,7 +42,9 @@ import xyz.catuns.spring.jwt.security.configurer.JwtSecurityExtension;
  *   <li>logged-out tokens, checked by the starter through {@link RedisRevokedTokens};</li>
  *   <li>the {@code uid} claim on user tokens ({@link UserIdClaim});</li>
  *   <li>{@link ApiKeyAuthFilter} and {@link RequestLoggingFilter}, added to the starter's chain by
- *       a {@link JwtSecurityExtension}.</li>
+ *       a {@link JwtSecurityExtension};</li>
+ *   <li>the protected resource metadata MCP clients use to find IMS's OAuth authorization server
+ *       (package {@code oauth}, whose chains come before this one).</li>
  * </ul>
  */
 @Configuration
@@ -55,12 +58,21 @@ class SecurityConfig {
      * first, and the starter's chain is {@code @ConditionalOnMissingBean(SecurityFilterChain)}.
      */
     @Bean
-    SecurityFilterChain jwtSecurityFilterChain(HttpSecurity http, JwtSecurityProperties properties) throws Exception {
+    SecurityFilterChain jwtSecurityFilterChain(HttpSecurity http, JwtSecurityProperties properties,
+                                               OAuthProperties oauth) throws Exception {
         JwtSecurityConfigurer jwt = JwtSecurityConfigurer.jwt();
         if (!properties.cors().enabled()) {
             jwt.withoutCors();
         }
         http.with(jwt, Customizer.withDefaults());
+        // /.well-known/oauth-protected-resource (RFC 9728): where an MCP client finds IMS's
+        // authorization server. A 401 points to it in WWW-Authenticate.
+        http.oauth2ResourceServer(resourceServer -> resourceServer.protectedResourceMetadata(metadata -> metadata
+                .protectedResourceMetadataCustomizer(resource -> resource
+                        .resourceName("Interview Management System")
+                        .authorizationServer(oauth.issuer())
+                        .scope(OAuthProperties.MCP_SCOPE)
+                        .tlsClientCertificateBoundAccessTokens(false))));
         http.authorizeHttpRequests(auth -> {
             if (!properties.publicPaths().isEmpty()) {
                 auth.requestMatchers(properties.publicPaths().toArray(String[]::new)).permitAll();

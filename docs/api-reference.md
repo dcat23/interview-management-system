@@ -212,9 +212,58 @@ Soft-revokes a key (`revoked = true`, `revokedAt` set) so it can no longer authe
 
 ---
 
+## OAuth clients
+
+For MCP connectors that sign in over OAuth and ask for a client ID and secret. Connectors that register themselves (Claude, ChatGPT) need none of this: they find IMS's authorization server from the MCP URL. See [security.md, MCP over OAuth](security.md#mcp-over-oauth).
+
+### `POST /oauth-clients` · `admin` `supporter`
+
+Create a client owned by the caller. Only its owner can sign in through it.
+
+**Request**
+```json
+{
+  "name": "My agent connector",
+  "redirectUris": ["https://agent.example.com/oauth/callback"]
+}
+```
+
+`redirectUris`: 1 to 5, each HTTPS or HTTP to localhost, exactly as the connector sends it (its documentation gives it). `400` otherwise.
+
+**Response `201`**
+```json
+{
+  "id": "uuid",
+  "name": "My agent connector",
+  "clientId": "ims_...",
+  "clientSecret": "...",
+  "redirectUris": ["https://agent.example.com/oauth/callback"],
+  "authorizationServer": "https://ims-api.catuns.xyz",
+  "createdAt": "2026-12-23T00:00:00Z"
+}
+```
+
+`clientSecret` is returned exactly once; IMS keeps a BCrypt hash. The client authenticates with `client_secret_basic` or `client_secret_post`, uses PKCE, and gets the `mcp` scope.
+
+---
+
+### `GET /oauth-clients` · `admin` `supporter`
+
+The caller's own clients, as above without `clientSecret` and `authorizationServer`.
+
+---
+
+### `DELETE /oauth-clients/:id` · `admin` `owner`
+
+Deletes the client with its grants and consents. Its access and refresh tokens stop working at once.
+
+**Response `204`** No content. `404` for an unknown ID or a dynamically registered client.
+
+---
+
 ## MCP server
 
-An [MCP](https://modelcontextprotocol.io) server (Spring AI, SSE transport) mounted alongside the REST API, for hosted connectors (Claude Desktop, claude.ai, Perplexity) to call the backend live from a chat instead of a human clicking through the dashboard. Authenticated the same way as any `ai_agent` REST call — `X-API-Key` or an API key's `bearerToken` — see [API keys](#api-keys). No separate credential or setup.
+An [MCP](https://modelcontextprotocol.io) server (Spring AI, SSE transport) mounted alongside the REST API, for hosted connectors (Claude, ChatGPT, Perplexity) to call the backend live from a chat instead of a human clicking through the dashboard. Authenticated like any `ai_agent` REST call: an OAuth access token from IMS's authorization server (connectors that do OAuth find it from the `401`; see [security.md, MCP over OAuth](security.md#mcp-over-oauth)), or an API key, `X-API-Key` or its `bearerToken` (see [API keys](#api-keys)).
 
 | Endpoint          | Purpose                                                          |
 |--------------------|-------------------------------------------------------------------|

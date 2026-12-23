@@ -94,6 +94,13 @@
             <groupId>xyz.catuns.spring</groupId>
             <artifactId>jwt-spring-boot-starter</artifactId>
         </dependency>
+        <!-- IMS as the OAuth 2.1 authorization server MCP clients sign in through (package oauth). The
+             library, not Boot's starter: SecurityConfig declares the chains, and the starter's
+             auto-configuration would add its own. -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-oauth2-authorization-server</artifactId>
+        </dependency>
         <!-- The question bank client: an HTTP interface in a RestClient service group. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

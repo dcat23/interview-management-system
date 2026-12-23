@@ -40,7 +40,7 @@ An alternative authentication path for MCP-capable AI clients (Claude Desktop, c
 |--------------------|---------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | Format             | `aik_` + 43 base62 chars drawn from `SecureRandom` (~256 bits of entropy)                                     | A JWT wrapping the same key's id (`sub`), signed with the app's existing JWT secret                                                                                   |
 | Validation         | SHA-256 hash lookup against the stored `key_hash`                                                             | Signature + claims parsing via `ApiKeyTokenProvider` (extends jwt-core's `SimpleTokenProvider`); the key row is still re-resolved on every call to enforce revocation |
-| Why this transport | Deliberately not `Authorization`, so it can't collide with the JWT Bearer scheme, for direct/scripted callers | Hosted connector "add connector" UIs (Claude, Perplexity) only expose a bearer-token-shaped auth field, not a custom header                                           |
+| Why this transport | Deliberately not `Authorization`, so it can't collide with the JWT Bearer scheme, for direct/scripted callers | Clients whose connector settings take a plain bearer token. Claude and ChatGPT connectors sign in over OAuth instead: see [MCP over OAuth](#mcp-over-oauth)     |
 
 Both resolve to the same `ApiKey` row, the same owning supporter, and the same granted authority. Only the raw key (`X-API-Key` use) is hashed and stored; the bearer JWT is never persisted — it's self-verifying and stateless, re-derivable only by revoking the key and issuing a new one.
 
@@ -56,6 +56,35 @@ Both resolve to the same `ApiKey` row, the same owning supporter, and the same g
 **Chain wiring:** `ApiKeyAuthFilter` runs ahead of the JWT validator filter in the same `SecurityFilterChain`. `X-API-Key`, if present, is authoritative and validated strictly — invalid, revoked, or expired keys are rejected with `401` before reaching any controller, using the same `ProblemDetail` error shape as JWT failures. Otherwise, an `Authorization: Bearer` token is tried as an API-key JWT; if that fails (wrong signature, no matching row — i.e. it's not one of ours), the filter does *not* reject the request, it passes through untouched so `JwtTokenValidatorFilter` gets the next look, keeping human JWT logins on that same header unaffected.
 
 **Rate limiting and audit:** not yet key-specific — API-key traffic currently falls under the standard per-user limit below, since it resolves to the owning supporter. A dedicated per-key Redis limit and `createdByApiKeyId` write attribution are planned but not yet implemented.
+
+### MCP over OAuth
+
+MCP clients that only connect over OAuth (Claude and ChatGPT connectors among them) sign in through IMS itself: IMS is an OAuth 2.1 authorization server (Spring Authorization Server, part of Spring Security 7.2; package `oauth`, Flyway `V6`). API keys keep working next to it, for scripts and clients that take a plain token.
+
+**How a client connects:**
+
+1. It calls the MCP endpoint (`/mcp/sse`) and gets `401` with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
+2. That metadata (RFC 9728) names the authorization server (`authorization_servers`, IMS's public URL `IMS_PUBLIC_URL`) and the one scope, `mcp`. The server's own metadata is at `/.well-known/oauth-authorization-server` (RFC 8414).
+3. The client registers itself at `/oauth2/register` (RFC 7591, open: `OAUTH_OPEN_REGISTRATION`), or uses a client ID and secret a supporter created in Settings.
+4. The user's browser goes to `/oauth2/authorize`, signs in at `/login` with their IMS email and password, and approves the consent page (once per client).
+5. The client exchanges the code at `/oauth2/token`, with PKCE, for an access token (1 hour) and a refresh token (30 days, rotated on every use).
+
+| Property            | Value                                                                                                                                                                                                                        |
+|---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Who may authorize   | Admins and supporters, as for API keys. A pre-registered client only by its owner                                                                                                                                          |
+| Access token        | JWT signed with IMS's key: `iss` and `aud` IMS's public URL, `sub` the email, `uid` the user ID, `client_id`, `scope: [mcp]`                                                                                                  |
+| Granted authority   | `ROLE_AI_AGENT` only, as for API keys, never the user's own roles                                                                                                                                                          |
+| Revocation          | Checked on every call against the stored grant: `/oauth2/revoke`, or deleting the client in Settings, takes effect at once. A user deactivated or no longer an admin or supporter gets no new token on refresh          |
+| Grants              | Authorization code with PKCE (required), and refresh tokens; no others, whatever a client registers for                                                                                                                    |
+| Redirect URIs       | HTTPS, or HTTP to localhost (RFC 8252); matched exactly                                                                                                                                                                     |
+| Public clients      | Registered with `token_endpoint_auth_method: none`. They refresh and revoke with `client_id` alone (Spring alone would need a PKCE verifier there), which OAuth 2.1 allows because refresh tokens rotate                    |
+| Pre-registered      | `POST /oauth-clients` (admin, supporter): client ID `ims_…`, a secret shown once and stored as a BCrypt hash, `client_secret_basic` or `client_secret_post`. `GET` lists the caller's; `DELETE /oauth-clients/{id}` (owner or admin) removes the client and its grants |
+| Question bank calls | IMS relays only its own user tokens to the bank. For an MCP access token it signs a five-minute bank token for the same user (`uid`) with `ROLE_AI_AGENT`, as for an API key                                              |
+| Logging             | `RequestLoggingFilter` records an OAuth agent call as `oauth:<client_id>`                                                                                                                                                  |
+
+**Chains:** three, in order. The authorization server's endpoints (`-300`, sessions on); the sign-in form `/login` (`-200`, sessions on, CSRF on, signs users in as plain Spring Security users because the grant stores the signed-in user as JSON); and the jwt starter's stateless main chain (`-100`), which accepts MCP access tokens as a second trusted issuer next to IMS's own (`ims`).
+
+**Not yet:** a page listing a user's connected clients (dynamically registered ones can be revoked only through the client, or by an admin in the database); rate limits on `/oauth2/register`; OpenID Connect (`/.well-known/openid-configuration`), which MCP clients do not need; the Streamable HTTP MCP transport (IMS serves the SSE transport).
 
 ---
 
@@ -101,7 +130,7 @@ Role is embedded in the JWT and extracted on every request. `@PreAuthorize` anno
 
 A user holding several roles gets the union. A proposer can read their own proposals (`GET /question-proposals/:id`). Approval posts the question to the question bank with the reviewer's own token, so the bank checks the role again (it maps `ROLE_REVIEWER` and `ROLE_ADMIN` to its write roles) and records the reviewer as the author; a supporter's or AI agent's token cannot create bank questions.
 
-`ai_agent` reads are deliberately *not* scoped to the issuing supporter's own assignments (unlike `supporter`), but its write surface is narrower than any human role: only session-question linking and question proposals (REST, and the MCP tools `check_new_questions`, `propose_questions` and `list_session_proposals`), via `X-API-Key` — see [API key authentication](#api-key-authentication).
+`ai_agent` reads are deliberately *not* scoped to the issuing supporter's own assignments (unlike `supporter`), but its write surface is narrower than any human role: only session-question linking and question proposals (REST, and the MCP tools `check_new_questions`, `propose_questions` and `list_session_proposals`), via an API key or an OAuth access token — see [API key authentication](#api-key-authentication) and [MCP over OAuth](#mcp-over-oauth).
 
 ### Service-layer enforcement example
 

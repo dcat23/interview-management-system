@@ -101,6 +101,7 @@ export { SessionQuestionsDialog as MarketerSessionQuestionsDialog } from './comp
 
 // supporter
 export * from './components/supporter/api-key-settings';
+export * from './components/supporter/oauth-client-settings';
 export * from './components/supporter/client-active-processes';
 export * from './components/supporter/clients-table';
 export * from './components/supporter/processes-table';
