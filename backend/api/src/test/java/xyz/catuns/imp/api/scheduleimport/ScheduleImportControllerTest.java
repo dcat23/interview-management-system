@@ -24,6 +24,10 @@ import xyz.catuns.imp.api.user.repository.UserRepository;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -94,8 +98,11 @@ class ScheduleImportControllerTest {
     @DisplayName("importing a new process sets startedAt to the session's scheduled date, not the import time")
     void newProcessStartedAtMatchesFirstSessionDate() throws Exception {
         Instant beforeImport = Instant.now();
+        // A year ahead of today, in the sheet's date format, so the date stays in the future.
+        String futureDate = LocalDate.now(ZoneOffset.UTC).plusYears(1)
+                .format(DateTimeFormatter.ofPattern("dd-MMM-yy", Locale.ENGLISH));
         String csv = CSV_HEADER + "\n"
-                + "Import Candidate One,Import Lead One,Java,01-Dec-26,10:00 AM EST,1 Hour,Video,"
+                + "Import Candidate One,Import Lead One,Java," + futureDate + ",10:00 AM EST,1 Hour,Video,"
                 + "Import Test Corp,Round 1,Scheduled\n";
 
         JsonNode result = importCsv(csv).get("results").get(0);
@@ -104,7 +111,7 @@ class ScheduleImportControllerTest {
         UUID processId = UUID.fromString(result.get("processId").asString());
         InterviewProcess process = processRepository.findById(processId).orElseThrow();
 
-        Instant expectedScheduledAt = ScheduleDateTimeParser.parse("01-Dec-26", "10:00 AM EST");
+        Instant expectedScheduledAt = ScheduleDateTimeParser.parse(futureDate, "10:00 AM EST");
         assertThat(process.getStartedAt()).isEqualTo(expectedScheduledAt);
         // Sanity check the fix: a future-dated import must not fall back to "now".
         assertThat(process.getStartedAt()).isNotEqualTo(beforeImport);
