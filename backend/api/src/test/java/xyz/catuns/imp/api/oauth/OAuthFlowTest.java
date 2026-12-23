@@ -36,6 +36,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import static org.hamcrest.Matchers.contains;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
@@ -101,7 +102,7 @@ class OAuthFlowTest {
     }
 
     @Test
-    @DisplayName("the authorization server metadata lists the endpoints, registration and PKCE")
+    @DisplayName("the authorization server metadata lists the endpoints, registration and PKCE, and only what IMS allows")
     void authorizationServerMetadata() throws Exception {
         mockMvc.perform(get("/.well-known/oauth-authorization-server"))
                 .andExpect(status().isOk())
@@ -109,7 +110,17 @@ class OAuthFlowTest {
                 .andExpect(jsonPath("$.authorization_endpoint").value(ISSUER + "/oauth2/authorize"))
                 .andExpect(jsonPath("$.token_endpoint").value(ISSUER + "/oauth2/token"))
                 .andExpect(jsonPath("$.registration_endpoint").value(ISSUER + "/oauth2/register"))
-                .andExpect(jsonPath("$.code_challenge_methods_supported[0]").value("S256"));
+                .andExpect(jsonPath("$.code_challenge_methods_supported").value(contains("S256")))
+                .andExpect(jsonPath("$.grant_types_supported").value(contains("authorization_code", "refresh_token")))
+                .andExpect(jsonPath("$.token_endpoint_auth_methods_supported")
+                        .value(contains("client_secret_basic", "client_secret_post", "none")))
+                .andExpect(jsonPath("$.revocation_endpoint_auth_methods_supported")
+                        .value(contains("client_secret_basic", "client_secret_post", "none")))
+                .andExpect(jsonPath("$.introspection_endpoint_auth_methods_supported")
+                        .value(contains("client_secret_basic", "client_secret_post")))
+                .andExpect(jsonPath("$.scopes_supported").value(contains("mcp")))
+                .andExpect(jsonPath("$.tls_client_certificate_bound_access_tokens").value(false))
+                .andExpect(jsonPath("$.dpop_signing_alg_values_supported").doesNotExist());
     }
 
     // ---- dynamic registration ----

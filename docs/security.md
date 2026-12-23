@@ -64,7 +64,7 @@ MCP clients that only connect over OAuth (Claude and ChatGPT connectors among th
 **How a client connects:**
 
 1. It calls the MCP endpoint (`/mcp/sse`) and gets `401` with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
-2. That metadata (RFC 9728) names the authorization server (`authorization_servers`, IMS's public URL `IMS_PUBLIC_URL`) and the one scope, `mcp`. The server's own metadata is at `/.well-known/oauth-authorization-server` (RFC 8414).
+2. That metadata (RFC 9728) names the authorization server (`authorization_servers`, IMS's public URL `IMS_PUBLIC_URL`) and the one scope, `mcp`. The server's own metadata is at `/.well-known/oauth-authorization-server` (RFC 8414). It lists only what IMS allows: the `authorization_code` and `refresh_token` grants, the `mcp` scope, `client_secret_basic`, `client_secret_post` and `none` (public clients) at the token and revocation endpoints, and no mTLS or DPoP.
 3. The client registers itself at `/oauth2/register` (RFC 7591, open: `OAUTH_OPEN_REGISTRATION`), or uses a client ID and secret a supporter created in Settings.
 4. The user's browser goes to `/oauth2/authorize`, signs in at `/login` with their IMS email and password, and approves the consent page (once per client).
 5. The client exchanges the code at `/oauth2/token`, with PKCE, for an access token (1 hour) and a refresh token (30 days, rotated on every use).
