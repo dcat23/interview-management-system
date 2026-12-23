@@ -77,3 +77,9 @@ services:
       # Only verifies API-key bearer tokens issued before jwt 2.x; drop once they have expired.
       - key: JWT_SECRET
         sync: false
+
+      # --- Question bank ---
+      # IMS reads and writes questions through the bank (Render, deployed before IMS), relaying the
+      # user's token; the bank trusts it through IMS's JWKS.
+      - key: QUESTION_BANK_URL
+        value: https://api.question-bank.catuns.xyz
