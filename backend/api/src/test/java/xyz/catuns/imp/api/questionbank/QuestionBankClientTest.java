@@ -16,6 +16,11 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import java.time.Instant;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -155,6 +160,33 @@ class QuestionBankClientTest {
         assertThat(jwt.getClaimAsStringList("authorities")).containsExactly("ROLE_AI_AGENT");
         assertThat(Duration.between(jwt.getIssuedAt(), jwt.getExpiresAt())).isLessThanOrEqualTo(Duration.ofMinutes(5));
         assertThat(requests.getFirst().header(CorrelationId.HEADER)).isNotBlank();
+    }
+
+    @Test
+    void signsATokenForAnMcpOAuthCallerInsteadOfRelayingIt() {
+        User owner = user(UserRole.SUPPORTER);
+        // An MCP access token: IMS's key, but the authorization server's issuer and the MCP audience.
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer("http://localhost").subject(owner.getEmail()).audience(List.of("http://localhost"))
+                .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(600))
+                .claim("uid", owner.getId().toString()).claim("scope", List.of("mcp")).claim("client_id", "ims_test")
+                .build();
+        String accessToken = jwtKeys.encoder().encode(JwtEncoderParameters.from(
+                JwsHeader.with(SignatureAlgorithm.RS256).keyId(jwtKeys.keyId()).build(), claims)).getTokenValue();
+        SecurityContextHolder.getContext().setAuthentication(new JwtAuthenticationToken(
+                jwtKeys.decoder().decode(accessToken),
+                List.of(new SimpleGrantedAuthority(ApiKeyAuthFilter.AI_AGENT_AUTHORITY)), owner.getEmail()));
+
+        client.get(questionId);
+
+        String sent = requests.getFirst().header("Authorization").substring("Bearer ".length());
+        assertThat(sent).isNotEqualTo(accessToken);
+        Jwt jwt = jwtKeys.decoder().decode(sent);
+        assertThat(jwt.getClaimAsString("iss")).isEqualTo("ims");
+        assertThat(jwt.getAudience()).containsExactly(BankTokenInterceptor.AUDIENCE);
+        assertThat(jwt.getSubject()).isEqualTo(owner.getEmail());
+        assertThat(jwt.getClaimAsString("uid")).isEqualTo(owner.getId().toString());
+        assertThat(jwt.getClaimAsStringList("authorities")).containsExactly("ROLE_AI_AGENT");
     }
 
     @Test

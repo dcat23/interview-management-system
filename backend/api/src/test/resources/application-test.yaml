@@ -24,5 +24,8 @@ jwt:
 ims:
   jwt:
     ephemeral-key: true
+  oauth:
+    # MockMvc requests go to http://localhost.
+    issuer: http://localhost
   api-keys:
     legacy-secret: ""

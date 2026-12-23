@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.lang.NonNull;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
 import xyz.catuns.imp.api.apikey.ApiKeyAuthFilter;
 
@@ -86,6 +87,13 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
         }
         boolean isAgent = authentication.getAuthorities().stream()
                 .anyMatch(authority -> ApiKeyAuthFilter.AI_AGENT_AUTHORITY.equals(authority.getAuthority()));
-        return isAgent ? authentication.getDetails() : null;
+        if (!isAgent) {
+            return null;
+        }
+        // An MCP client signed in over OAuth: the client, as there is no key.
+        if (authentication instanceof JwtAuthenticationToken jwt) {
+            return "oauth:" + jwt.getToken().getClaimAsString("client_id");
+        }
+        return authentication.getDetails();
     }
 }

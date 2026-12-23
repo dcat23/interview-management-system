@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@feature/auth/server';
 import { getMe } from '@feature/backend/server';
-import { getApiKeys } from '@feature/backend/server';
+import { getApiKeys, getOAuthClients } from '@feature/backend/server';
 import {
   SettingsPanel,
   SETTINGS_SECTIONS,
@@ -24,9 +24,10 @@ async function AppSupporterSettingsPage(props: Props) {
   }
 
   const { section } = await props.searchParams;
-  const [meResponse, apiKeysResponse] = await Promise.all([
+  const [meResponse, apiKeysResponse, oauthClientsResponse] = await Promise.all([
     getMe(),
     getApiKeys(),
+    getOAuthClients(),
   ]);
 
   if (!meResponse.success || !meResponse.data) {
@@ -37,6 +38,7 @@ async function AppSupporterSettingsPage(props: Props) {
     <SettingsPanel
       me={meResponse.data}
       apiKeys={apiKeysResponse.success ? (apiKeysResponse.data ?? []) : []}
+      oauthClients={oauthClientsResponse.success ? (oauthClientsResponse.data ?? []) : []}
       initialSection={toSection(section)}
     />
   );

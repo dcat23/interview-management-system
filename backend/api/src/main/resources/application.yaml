@@ -163,6 +163,15 @@ ims:
     private-key: ${JWT_PRIVATE_KEY:}
     key-id: ${JWT_KEY_ID:ims-1}
     ephemeral-key: false
+  # IMS as the OAuth 2.1 authorization server MCP clients sign in through (package oauth,
+  # docs/security.md "MCP over OAuth"). The issuer is IMS's public URL: the metadata advertises
+  # endpoints under it, and access tokens are addressed to it.
+  oauth:
+    issuer: ${IMS_PUBLIC_URL:http://localhost:8080}
+    access-token-ttl: PT1H
+    refresh-token-ttl: P30D
+    # Clients register themselves (RFC 7591), as Claude and ChatGPT do.
+    open-registration: ${OAUTH_OPEN_REGISTRATION:true}
   api-keys:
     # API-key bearer tokens issued before the upgrade were signed with JWT_SECRET. Accepted while
     # this is set; drop it once those keys have expired or been replaced.

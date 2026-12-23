@@ -39,9 +39,16 @@ public class BankTokenInterceptor implements ClientHttpRequestInterceptor {
     static final Duration MINTED_LIFETIME = Duration.ofMinutes(5);
 
     private final TokenIssuer tokenIssuer;
+    private final String userTokenIssuer;
 
-    public BankTokenInterceptor(TokenIssuer tokenIssuer) {
+    /**
+     * @param userTokenIssuer the issuer of IMS's own user tokens ({@code jwt.issuer}): only those
+     *                        are relayed. Other JWTs IMS accepts, its MCP access tokens, are for
+     *                        IMS alone, so the bank gets a minted token for the same user instead.
+     */
+    public BankTokenInterceptor(TokenIssuer tokenIssuer, String userTokenIssuer) {
         this.tokenIssuer = tokenIssuer;
+        this.userTokenIssuer = userTokenIssuer;
     }
 
     @Override
@@ -52,7 +59,8 @@ public class BankTokenInterceptor implements ClientHttpRequestInterceptor {
     }
 
     private String token(Authentication authentication) {
-        if (authentication instanceof JwtAuthenticationToken jwt) {
+        if (authentication instanceof JwtAuthenticationToken jwt
+                && userTokenIssuer.equals(jwt.getToken().getClaimAsString("iss"))) {
             return jwt.getToken().getTokenValue();
         }
         if (authentication == null || !authentication.isAuthenticated()

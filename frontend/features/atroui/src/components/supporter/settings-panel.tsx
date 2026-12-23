@@ -4,10 +4,11 @@ import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 import type { Me } from '@feature/backend';
-import type { ApiKey, ApiKeyCreated } from '@feature/base/server';
+import type { ApiKey, ApiKeyCreated, OAuthClient, OAuthClientCreated } from '@feature/base/server';
 import { cn } from '../../lib/ui/utils';
 import { ProfileSettings } from './profile-settings';
 import { ApiKeySettings } from './api-key-settings';
+import { OAuthClientSettings } from './oauth-client-settings';
 import {
   SETTINGS_SECTIONS,
   stampClass,
@@ -19,15 +20,24 @@ interface Props {
   me: Me;
   /** Only read when the api-keys section is shown. */
   apiKeys?: ApiKey[];
+  /** Only read when the oauth-clients section is shown. */
+  oauthClients?: OAuthClient[];
   initialSection: SettingsSection;
-  /** Sections to offer; defaults to all (profile + API keys). */
+  /** Sections to offer; defaults to all (profile, API keys, OAuth clients). */
   sections?: readonly SettingsSectionItem[];
 }
 
-export function SettingsPanel({ me, apiKeys = [], initialSection, sections = SETTINGS_SECTIONS }: Props) {
+export function SettingsPanel({
+  me,
+  apiKeys = [],
+  oauthClients = [],
+  initialSection,
+  sections = SETTINGS_SECTIONS,
+}: Props) {
   const reduce = useReducedMotion();
   const [section, setSection] = useState<SettingsSection>(initialSection);
   const [createdKey, setCreatedKey] = useState<ApiKeyCreated | null>(null);
+  const [createdClient, setCreatedClient] = useState<OAuthClientCreated | null>(null);
   const index = sections.findIndex((s) => s.id === section);
 
   const select = (id: SettingsSection) => {
@@ -101,6 +111,13 @@ export function SettingsPanel({ me, apiKeys = [], initialSection, sections = SET
                   keys={apiKeys}
                   created={createdKey}
                   onCreatedChange={setCreatedKey}
+                />
+              ) : null}
+              {section === 'oauth-clients' ? (
+                <OAuthClientSettings
+                  clients={oauthClients}
+                  created={createdClient}
+                  onCreatedChange={setCreatedClient}
                 />
               ) : null}
             </motion.div>

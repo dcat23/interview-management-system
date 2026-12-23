@@ -2,6 +2,7 @@ package xyz.catuns.imp.api.questionbank;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatusCode;
@@ -44,9 +45,10 @@ public class QuestionBankClientConfig {
 
     @Bean
     RestClientHttpServiceGroupConfigurer questionBankGroupConfigurer(TokenIssuer tokenIssuer,
+                                                                     @Value("${jwt.issuer}") String userTokenIssuer,
                                                                      CircuitBreaker questionBankCircuitBreaker,
                                                                      ObjectMapper objectMapper) {
-        BankTokenInterceptor token = new BankTokenInterceptor(tokenIssuer);
+        BankTokenInterceptor token = new BankTokenInterceptor(tokenIssuer, userTokenIssuer);
         CircuitBreakerInterceptor circuitBreaker = new CircuitBreakerInterceptor(questionBankCircuitBreaker);
         QuestionBankErrors errors = new QuestionBankErrors(objectMapper);
         return groups -> groups.filterByName(GROUP).forEachClient((group, builder) -> builder

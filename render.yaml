@@ -77,6 +77,10 @@ services:
       # Only verifies API-key bearer tokens issued before jwt 2.x; drop once they have expired.
       - key: JWT_SECRET
         sync: false
+      # IMS's public URL: the OAuth issuer MCP clients (Claude, ChatGPT) sign in through, and the
+      # audience of their access tokens. Changing it signs every connected agent out.
+      - key: IMS_PUBLIC_URL
+        value: https://ims-api.catuns.xyz
 
       # --- Question bank ---
       # IMS reads and writes questions through the bank (Render, deployed before IMS), relaying the
