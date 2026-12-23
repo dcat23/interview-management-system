@@ -65,8 +65,11 @@ services:
       # --- Kafka (Aiven) ---
       - key: BOOTSTRAP_SERVERS
         sync: false
+      # Aiven's Developer tier allows replication factor 1 only, from the console or a client
+      # (PolicyViolationException: maximum 1 replication factor allowed). Existing topics keep
+      # theirs; this applies to topics IMS creates.
       - key: KAFKA_REPLICAS
-        value: "2"
+        value: "1"
 
       # PEM of the RSA key IMS signs user tokens with (published at /.well-known/jwks.json).
       - key: JWT_PRIVATE_KEY
