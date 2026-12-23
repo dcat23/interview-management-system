@@ -101,6 +101,15 @@
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-oauth2-authorization-server</artifactId>
         </dependency>
+        <!-- Spring Framework 7 logs through commons-logging. The authorization server's pom
+             excludes it from its spring-core dependency, and Maven takes that nearer spring-core,
+             so without this the packaged jar has no commons-logging and fails to start
+             (NoClassDefFoundError: LogFactory). Tests don't notice: test dependencies bring it.
+             Version from Spring Boot's dependency management. -->
+        <dependency>
+            <groupId>commons-logging</groupId>
+            <artifactId>commons-logging</artifactId>
+        </dependency>
         <!-- The question bank client: an HTTP interface in a RestClient service group. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
