@@ -27,5 +27,6 @@ ims:
   oauth:
     # MockMvc requests go to http://localhost.
     issuer: http://localhost
+    web-url: http://web.test
   api-keys:
     legacy-secret: ""

@@ -4,10 +4,17 @@ import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 
 import type { Me } from '@feature/backend';
-import type { ApiKey, ApiKeyCreated, OAuthClient, OAuthClientCreated } from '@feature/base/server';
+import type {
+  ApiKey,
+  ApiKeyCreated,
+  OAuthClient,
+  OAuthClientCreated,
+  OAuthConnection,
+} from '@feature/base/server';
 import { cn } from '../../lib/ui/utils';
 import { ProfileSettings } from './profile-settings';
 import { ApiKeySettings } from './api-key-settings';
+import { ConnectedAppSettings } from './connected-app-settings';
 import { OAuthClientSettings } from './oauth-client-settings';
 import {
   SETTINGS_SECTIONS,
@@ -22,8 +29,10 @@ interface Props {
   apiKeys?: ApiKey[];
   /** Only read when the oauth-clients section is shown. */
   oauthClients?: OAuthClient[];
+  /** Only read when the connected-apps section is shown. */
+  oauthConnections?: OAuthConnection[];
   initialSection: SettingsSection;
-  /** Sections to offer; defaults to all (profile, API keys, OAuth clients). */
+  /** Sections to offer; defaults to all (profile, API keys, connected apps, OAuth clients). */
   sections?: readonly SettingsSectionItem[];
 }
 
@@ -31,6 +40,7 @@ export function SettingsPanel({
   me,
   apiKeys = [],
   oauthClients = [],
+  oauthConnections = [],
   initialSection,
   sections = SETTINGS_SECTIONS,
 }: Props) {
@@ -112,6 +122,9 @@ export function SettingsPanel({
                   created={createdKey}
                   onCreatedChange={setCreatedKey}
                 />
+              ) : null}
+              {section === 'connected-apps' ? (
+                <ConnectedAppSettings connections={oauthConnections} />
               ) : null}
               {section === 'oauth-clients' ? (
                 <OAuthClientSettings

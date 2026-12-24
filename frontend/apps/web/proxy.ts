@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { ROLE_HOME, type Role } from '@feature/auth';
+import { ROLE_HOME, safeOAuthNext, type Role } from '@feature/auth';
 import { auth } from '@feature/auth/server';
 
 // Reads the session and runs the jwt callback, so an expired access token is
@@ -9,6 +9,9 @@ import { auth } from '@feature/auth/server';
 //
 // Routes each role to its home (ROLE_HOME): signed-out users to /login,
 // signed-in users away from /login and out of other roles' sections.
+// /oauth/* (MCP connector sign-in and consent) is open to any signed-in role:
+// the backend decides who may connect. Signed out, it goes to /login with
+// `next` set, and /login returns there after sign-in.
 // Still check auth() in server actions, route handlers and data access:
 // the proxy only covers the routes the matcher below includes.
 export const proxy = auth((request) => {
@@ -25,9 +28,16 @@ export const proxy = auth((request) => {
   const signedIn = !!role && !request.auth?.error;
 
   if (pathname === '/login') {
-    return signedIn
-      ? NextResponse.redirect(new URL(ROLE_HOME[role], request.url))
-      : NextResponse.next();
+    if (!signedIn) return NextResponse.next();
+    const next = safeOAuthNext(request.nextUrl.searchParams.get('next'));
+    return NextResponse.redirect(new URL(next ?? ROLE_HOME[role], request.url));
+  }
+
+  if (pathname.startsWith('/oauth/')) {
+    if (signedIn) return NextResponse.next();
+    const login = new URL('/login', request.url);
+    login.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
+    return NextResponse.redirect(login);
   }
 
   if (pathname === '/') {

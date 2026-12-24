@@ -6,13 +6,14 @@ import { cn } from '../../lib/ui/utils';
 export const SETTINGS_SECTIONS = [
   { id: 'profile', label: 'Profile' },
   { id: 'api-keys', label: 'API keys' },
+  { id: 'connected-apps', label: 'Connected apps' },
   { id: 'oauth-clients', label: 'OAuth clients' },
 ] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['id'];
 export type SettingsSectionItem = (typeof SETTINGS_SECTIONS)[number];
 
-// API keys and OAuth clients are admin/supporter-only on the backend, so marketers get profile alone.
+// API keys, connected apps and OAuth clients are admin/supporter-only on the backend, so marketers get profile alone.
 export const MARKETER_SETTINGS_SECTIONS: readonly SettingsSectionItem[] = SETTINGS_SECTIONS.filter(
   (s) => s.id === 'profile',
 );

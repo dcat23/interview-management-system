@@ -1,5 +1,8 @@
 package xyz.catuns.imp.api.oauth;
 
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+import java.util.HashMap;
+import java.net.URLDecoder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,11 +37,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import static org.hamcrest.Matchers.contains;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -64,7 +65,8 @@ class OAuthFlowTest {
     private static final String SUPPORTER = "oauth-supporter@example.com";
     private static final String OTHER_SUPPORTER = "oauth-other-supporter@example.com";
     private static final String MARKETER = "oauth-marketer@example.com";
-    private static final Pattern CONSENT_STATE = Pattern.compile("name=\"state\"\\s+value=\"([^\"]+)\"");
+    private static final String WEB = "http://web.test";
+    private static final String HANDOFF_FAILED = WEB + "/oauth/continue?error=expired";
 
     @Autowired MockMvc mockMvc;
     @Autowired ObjectMapper objectMapper;
@@ -158,36 +160,109 @@ class OAuthFlowTest {
     // ---- sign-in, consent, tokens ----
 
     @Test
-    @DisplayName("not signed in: /oauth2/authorize sends the browser to the IMS sign-in page, and back")
-    void signInThenConsent() throws Exception {
+    @DisplayName("not signed in: the web app signs the user in, its handoff code resumes /oauth2/authorize, and consent is the web app's page")
+    void webSignInThenConsent() throws Exception {
         String clientId = register(publicClient()).get("client_id").asString();
         Pkce pkce = Pkce.create();
-        String authorize = authorizeUrl(clientId, pkce);
+        MockHttpSession session = new MockHttpSession();
+        String requestId = startSignIn(clientId, pkce, session);
 
-        MvcResult start = mockMvc.perform(get(authorize)).andExpect(status().is3xxRedirection()).andReturn();
-        assertThat(start.getResponse().getRedirectedUrl()).endsWith("/login");
-        MockHttpSession session = (MockHttpSession) start.getRequest().getSession();
+        String code = handoff(requestId, login(SUPPORTER));
+        String back = mockMvc.perform(get("/oauth2/handoff").param("code", code).session(session))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+        assertThat(back).contains("/oauth2/authorize").contains("client_id=" + clientId);
 
-        mockMvc.perform(get("/login").session(session))
-                .andExpect(status().isOk());
-        MvcResult signedIn = mockMvc.perform(post("/login").session(session).with(csrf())
-                        .param("username", SUPPORTER).param("password", PASSWORD))
+        MvcResult consent = mockMvc.perform(get(back).session(session))
                 .andExpect(status().is3xxRedirection()).andReturn();
-        String back = signedIn.getResponse().getRedirectedUrl();
-        assertThat(back).contains("/oauth2/authorize");
+        String state = consentState(consent, clientId);
 
-        String consentPage = mockMvc.perform(get(back).session(session))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        assertThat(consentPage).contains("mcp");
+        String authorizationCode = approve(clientId, state, session);
+        JsonNode tokens = token(post("/oauth2/token")
+                .param("grant_type", "authorization_code").param("code", authorizationCode)
+                .param("redirect_uri", REDIRECT_URI).param("client_id", clientId)
+                .param("code_verifier", pkce.verifier()));
+        assertThat(jwtKeys.decoder().decode(tokens.get("access_token").asString()).getSubject()).isEqualTo(SUPPORTER);
+
+        // The code is used up.
+        mockMvc.perform(get("/oauth2/handoff").param("code", code).session(session))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl(HANDOFF_FAILED));
     }
 
     @Test
-    @DisplayName("a wrong password stays on the sign-in page")
-    void wrongPasswordFails() throws Exception {
-        mockMvc.perform(post("/login").with(csrf()).param("username", SUPPORTER).param("password", "nope"))
+    @DisplayName("a handoff code signs in only the browser session it was minted for (no session swap)")
+    void handoffCodeIsBoundToItsSession() throws Exception {
+        String clientId = register(publicClient()).get("client_id").asString();
+        MockHttpSession victim = new MockHttpSession();
+        startSignIn(clientId, Pkce.create(), victim);
+        MockHttpSession attacker = new MockHttpSession();
+        String attackerRequest = startSignIn(clientId, Pkce.create(), attacker);
+        String attackerCode = handoff(attackerRequest, login(OTHER_SUPPORTER));
+
+        // Planted in the victim's browser, the attacker's code is refused, and used up.
+        mockMvc.perform(get("/oauth2/handoff").param("code", attackerCode).session(victim))
                 .andExpect(status().is3xxRedirection())
-                .andExpect(header().string(HttpHeaders.LOCATION, "/login?error"));
+                .andExpect(redirectedUrl(HANDOFF_FAILED));
+        mockMvc.perform(get("/oauth2/handoff").param("code", attackerCode).session(attacker))
+                .andExpect(redirectedUrl(HANDOFF_FAILED));
+
+        // The victim is still signed out: authorize sends them to sign in again.
+        startSignIn(clientId, Pkce.create(), victim);
+    }
+
+    @Test
+    @DisplayName("unknown codes, and requests with no sign-in in progress, are refused")
+    void handoffRefusesUnknownCodes() throws Exception {
+        String clientId = register(publicClient()).get("client_id").asString();
+        MockHttpSession session = new MockHttpSession();
+        startSignIn(clientId, Pkce.create(), session);
+        mockMvc.perform(get("/oauth2/handoff").param("code", "not-a-code").session(session))
+                .andExpect(redirectedUrl(HANDOFF_FAILED));
+
+        String code = handoff("some-request", login(SUPPORTER));
+        mockMvc.perform(get("/oauth2/handoff").param("code", code))
+                .andExpect(redirectedUrl(HANDOFF_FAILED));
+    }
+
+    @Test
+    @DisplayName("only admins and supporters get handoff codes; the request ID must be well-formed")
+    void handoffNeedsAnAllowedUser() throws Exception {
+        mockMvc.perform(post("/oauth-handoffs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + login(MARKETER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"request\":\"abc\"}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/oauth-handoffs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + login(SUPPORTER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"request\":\"not a request id\"}"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(post("/oauth-handoffs")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"request\":\"abc\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @DisplayName("denying consent sends the client access_denied; only the web app may post the answer")
+    void denyConsent() throws Exception {
+        String clientId = register(publicClient()).get("client_id").asString();
+        RequestPostProcessor supporter = user(SUPPORTER).roles("SUPPORTER");
+        MvcResult consent = mockMvc.perform(get(authorizeUrl(clientId, Pkce.create())).with(supporter))
+                .andExpect(status().is3xxRedirection()).andReturn();
+        String state = consentState(consent, clientId);
+
+        // Only the web app's pages may post the answer.
+        mockMvc.perform(post("/oauth2/authorize").with(supporter).header(HttpHeaders.ORIGIN, "https://evil.example")
+                        .param("client_id", clientId).param("state", state).param("scope", "mcp"))
+                .andExpect(status().isForbidden());
+
+        String location = mockMvc.perform(post("/oauth2/authorize").with(supporter).header(HttpHeaders.ORIGIN, WEB)
+                        .param("client_id", clientId).param("state", state))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+        assertThat(location).startsWith(REDIRECT_URI).contains("error=access_denied");
     }
 
     @Test
@@ -218,6 +293,9 @@ class OAuthFlowTest {
         mockMvc.perform(get("/clients").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/api-keys").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/oauth-handoffs").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"request\":\"abc\"}"))
                 .andExpect(status().isForbidden());
 
         // A public client refreshes with its client_id alone; the refresh token rotates.
@@ -273,6 +351,59 @@ class OAuthFlowTest {
 
         mockMvc.perform(get("/clients").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
                 .andExpect(status().isUnauthorized());
+    }
+
+    // ---- connected apps ----
+
+    @Test
+    @DisplayName("connected apps: the consent page's client details, listed for the user who connected, disconnected with their tokens")
+    void connectedApps() throws Exception {
+        Map<String, Object> registration = new HashMap<>(publicClient());
+        registration.put("client_name", "Connected Agent");
+        String clientId = register(registration).get("client_id").asString();
+        String supporterToken = login(SUPPORTER);
+
+        mockMvc.perform(get("/oauth-apps/" + clientId).header(HttpHeaders.AUTHORIZATION, "Bearer " + supporterToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("Connected Agent"))
+                .andExpect(jsonPath("$.redirectHosts[0]").value("agent.example.com"))
+                .andExpect(jsonPath("$.preRegistered").value(false));
+        mockMvc.perform(get("/oauth-apps/nope").header(HttpHeaders.AUTHORIZATION, "Bearer " + supporterToken))
+                .andExpect(status().isNotFound());
+
+        Pkce pkce = Pkce.create();
+        String code = authorizeAndConsent(clientId, pkce, user(SUPPORTER).roles("SUPPORTER"));
+        JsonNode tokens = token(post("/oauth2/token")
+                .param("grant_type", "authorization_code").param("code", code)
+                .param("redirect_uri", REDIRECT_URI).param("client_id", clientId)
+                .param("code_verifier", pkce.verifier()));
+        String accessToken = tokens.get("access_token").asString();
+
+        JsonNode connection = connection(supporterToken, clientId);
+        assertThat(connection).isNotNull();
+        assertThat(connection.get("name").asString()).isEqualTo("Connected Agent");
+        assertThat(connection.get("scopes").get(0).asString()).isEqualTo("mcp");
+        assertThat(connection.get("lastTokenAt").isNull()).isFalse();
+        assertThat(connection(login(OTHER_SUPPORTER), clientId)).isNull();
+
+        // Someone else has no connection to disconnect.
+        mockMvc.perform(delete("/oauth-connections/" + clientId).header(HttpHeaders.AUTHORIZATION, "Bearer " + login(OTHER_SUPPORTER)))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(delete("/oauth-connections/" + clientId).header(HttpHeaders.AUTHORIZATION, "Bearer " + supporterToken))
+                .andExpect(status().isNoContent());
+        assertThat(connection(supporterToken, clientId)).isNull();
+        mockMvc.perform(get("/clients").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/oauth2/token")
+                        .param("grant_type", "refresh_token").param("refresh_token", tokens.get("refresh_token").asString())
+                        .param("client_id", clientId))
+                .andExpect(status().isBadRequest());
+
+        // Consent is gone too: the next sign-in asks again.
+        MvcResult again = mockMvc.perform(get(authorizeUrl(clientId, Pkce.create())).with(user(SUPPORTER).roles("SUPPORTER")))
+                .andExpect(status().is3xxRedirection()).andReturn();
+        assertThat(again.getResponse().getRedirectedUrl()).startsWith(WEB + "/oauth/consent");
     }
 
     // ---- pre-registered clients ----
@@ -376,23 +507,88 @@ class OAuthFlowTest {
                 .encode().build().toUriString();
     }
 
-    /** Asks for a code as the given user, approves the consent page, and returns the code. */
+    /** Asks for a code as the given user, approves on the consent page, and returns the code. */
     private String authorizeAndConsent(String clientId, Pkce pkce, RequestPostProcessor asUser) throws Exception {
-        String consentPage = mockMvc.perform(get(authorizeUrl(clientId, pkce)).with(asUser))
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        Matcher state = CONSENT_STATE.matcher(consentPage);
-        assertThat(state.find()).as("consent page state").isTrue();
-
-        MvcResult approved = mockMvc.perform(post("/oauth2/authorize").with(asUser)
-                        .param("client_id", clientId).param("state", state.group(1)).param("scope", "mcp"))
+        MvcResult consent = mockMvc.perform(get(authorizeUrl(clientId, pkce)).with(asUser))
                 .andExpect(status().is3xxRedirection())
                 .andReturn();
+        String state = consentState(consent, clientId);
+
+        MvcResult approved = mockMvc.perform(post("/oauth2/authorize").with(asUser)
+                        .param("client_id", clientId).param("state", state).param("scope", "mcp"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        return codeFrom(approved);
+    }
+
+    /**
+     * Approves on the consent page in a signed-in session, as the web app's form does: a
+     * cross-origin form post, with the browser's Origin header.
+     */
+    private String approve(String clientId, String state, MockHttpSession session) throws Exception {
+        MvcResult approved = mockMvc.perform(post("/oauth2/authorize").session(session)
+                        .header(HttpHeaders.ORIGIN, WEB)
+                        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                        .param("client_id", clientId).param("state", state).param("scope", "mcp"))
+                .andExpect(status().is3xxRedirection())
+                .andReturn();
+        return codeFrom(approved);
+    }
+
+    private static String codeFrom(MvcResult approved) {
         String location = approved.getResponse().getRedirectedUrl();
         assertThat(location).startsWith(REDIRECT_URI);
         Map<String, List<String>> query = UriComponentsBuilder.fromUriString(location).build().getQueryParams();
         assertThat(query.get("state")).containsExactly("client-state");
         return query.get("code").getFirst();
+    }
+
+    /** The web app's consent page URL, from Spring's redirect: checks it and returns the state to post back. */
+    private static String consentState(MvcResult consent, String clientId) {
+        String location = consent.getResponse().getRedirectedUrl();
+        assertThat(location).startsWith(WEB + "/oauth/consent?");
+        Map<String, List<String>> query = UriComponentsBuilder.fromUriString(location).build().getQueryParams();
+        assertThat(query.get("client_id")).containsExactly(clientId);
+        assertThat(decode(query.get("scope").getFirst())).isEqualTo("mcp");
+        return decode(query.get("state").getFirst());
+    }
+
+    /** Not signed in: authorize sends the browser to the web app; returns the request ID it carries. */
+    private String startSignIn(String clientId, Pkce pkce, MockHttpSession session) throws Exception {
+        String location = mockMvc.perform(get(authorizeUrl(clientId, pkce)).session(session))
+                .andExpect(status().is3xxRedirection())
+                .andReturn().getResponse().getRedirectedUrl();
+        assertThat(location).startsWith(WEB + "/oauth/continue?request=");
+        return UriComponentsBuilder.fromUriString(location).build().getQueryParams().getFirst("request");
+    }
+
+    /** What the web app does with the user's token: a handoff code for the request ID. */
+    private String handoff(String requestId, String userToken) throws Exception {
+        String body = mockMvc.perform(post("/oauth-handoffs")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("request", requestId))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.expiresIn").value(60))
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body).get("code").asString();
+    }
+
+    /** The caller's connected app for a client, or null. */
+    private JsonNode connection(String userToken, String clientId) throws Exception {
+        String body = mockMvc.perform(get("/oauth-connections").header(HttpHeaders.AUTHORIZATION, "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        for (JsonNode connection : objectMapper.readTree(body)) {
+            if (clientId.equals(connection.get("clientId").asString())) {
+                return connection;
+            }
+        }
+        return null;
+    }
+
+    private static String decode(String value) {
+        return URLDecoder.decode(value, StandardCharsets.UTF_8);
     }
 
     private JsonNode token(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request) throws Exception {

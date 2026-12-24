@@ -11,6 +11,10 @@ import java.time.Duration;
  * @param issuer             IMS's public URL. It is the authorization server's issuer, the MCP
  *                           resource the access tokens are for (their {@code aud}), and the base
  *                           of every endpoint the metadata advertises
+ * @param webUrl             the IMS web app's URL. Its pages sign the user in and ask for consent
+ *                           ({@code /oauth/continue}, {@code /oauth/consent}); it must share
+ *                           IMS's site (same registrable domain), so the browser keeps sending
+ *                           IMS's session cookie between them
  * @param accessTokenTtl     how long an access token lasts; a client refreshes it after
  * @param refreshTokenTtl    how long a refresh token lasts. Each use issues a new one, so an agent
  *                           used at least this often stays connected
@@ -20,6 +24,7 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "ims.oauth")
 public record OAuthProperties(
         @DefaultValue("http://localhost:8080") String issuer,
+        @DefaultValue("http://localhost:4200") String webUrl,
         @DefaultValue("PT1H") Duration accessTokenTtl,
         @DefaultValue("P30D") Duration refreshTokenTtl,
         @DefaultValue("true") boolean openRegistration
@@ -29,7 +34,22 @@ public record OAuthProperties(
     public static final String MCP_SCOPE = "mcp";
 
     public OAuthProperties {
-        issuer = issuer.endsWith("/") ? issuer.substring(0, issuer.length() - 1) : issuer;
+        issuer = trimSlash(issuer);
+        webUrl = trimSlash(webUrl);
+    }
+
+    private static String trimSlash(String url) {
+        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
+    }
+
+    /** The web app page that signs the user in and hands the sign-in back (OAuthHandoffs). */
+    public String continuePage() {
+        return webUrl + "/oauth/continue";
+    }
+
+    /** The web app page that asks the user to approve a client. */
+    public String consentPage() {
+        return webUrl + "/oauth/consent";
     }
 
     /** The MCP resource: an access token's audience. */
