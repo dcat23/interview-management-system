@@ -24,9 +24,11 @@ import xyz.catuns.spring.base.exception.controller.NotFoundException;
 public class OAuthConnections {
 
     private final JdbcTemplate jdbc;
+    private final String authorizeUrl;
 
-    OAuthConnections(JdbcTemplate jdbc) {
+    OAuthConnections(JdbcTemplate jdbc, OAuthProperties properties) {
         this.jdbc = jdbc;
+        this.authorizeUrl = properties.issuer() + AuthorizationServerConfig.AUTHORIZE_PATH;
     }
 
     /** The caller's connected apps, most recently used first. */
@@ -90,7 +92,8 @@ public class OAuthConnections {
                         rs.getString("client_id"),
                         rs.getString("client_name"),
                         hosts(rs.getString("redirect_uris")),
-                        rs.getBoolean("pre_registered")),
+                        rs.getBoolean("pre_registered"),
+                        authorizeUrl),
                 clientId).stream().findFirst()
                 .orElseThrow(() -> new NotFoundException("No OAuth client " + clientId));
     }

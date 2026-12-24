@@ -3,7 +3,6 @@ import 'server-only';
 export * from './lib/actions/api-key';
 export * from './lib/actions/oauth-client';
 export * from './lib/actions/oauth-connection';
-export { BACKEND_PUBLIC_URL } from './lib/config/env';
 export * from './lib/actions/candidate';
 export * from './lib/actions/client';
 export * from './lib/actions/feedback';

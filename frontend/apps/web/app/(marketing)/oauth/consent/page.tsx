@@ -1,6 +1,6 @@
 import { OAuthConsent, OAuthNotice } from '@feature/atroui';
 import { auth } from '@feature/auth/server';
-import { BACKEND_PUBLIC_URL, getOAuthApp } from '@feature/backend/server';
+import { getOAuthApp } from '@feature/backend/server';
 
 interface Props {
   searchParams: Promise<{ client_id?: string | string[]; scope?: string | string[]; state?: string | string[] }>;
@@ -13,7 +13,8 @@ function single(value: string | string[] | undefined): string | null {
 /**
  * The backend's consent page (Spring Authorization Server's consentPage):
  * it redirects here with `client_id`, `scope` and `state`. The forms post the
- * answer straight back to the backend's /oauth2/authorize.
+ * answer straight back to the backend's /oauth2/authorize, at the URL the
+ * backend gives (its public URL, where the browser's OAuth session is).
  */
 export default async function OAuthConsentPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -31,13 +32,21 @@ export default async function OAuthConsentPage({ searchParams }: Props) {
 
   const [session, app] = await Promise.all([auth(), getOAuthApp({ clientId })]);
 
+  if (!app.success || !app.data) {
+    return (
+      <OAuthNotice title="Couldn't load this request" action={{ href: '/', label: 'Back to IMS' }}>
+        IMS couldn&apos;t find the app asking for access. Start again from the app.
+      </OAuthNotice>
+    );
+  }
+
   return (
     <OAuthConsent
-      authorizeUrl={`${BACKEND_PUBLIC_URL}/oauth2/authorize`}
+      authorizeUrl={app.data.authorizeUrl}
       clientId={clientId}
       state={state}
       scopes={scopes}
-      app={app.success ? (app.data ?? null) : null}
+      app={app.data}
       email={session?.user?.email}
     />
   );

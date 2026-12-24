@@ -20,6 +20,7 @@ import org.springframework.security.crypto.keygen.Base64StringKeyGenerator;
 import org.springframework.security.crypto.keygen.StringKeyGenerator;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.UriComponentsBuilder;
 import xyz.catuns.imp.api.oauth.dto.OAuthHandoffResponse;
 import xyz.catuns.imp.api.user.entity.User;
 import xyz.catuns.imp.api.user.repository.UserRepository;
@@ -45,17 +46,21 @@ public class OAuthHandoffs {
     private final JdbcTemplate jdbc;
     private final UserRepository users;
     private final Clock clock;
+    private final String handoffUrl;
     private final StringKeyGenerator codes = new Base64StringKeyGenerator(Base64.getUrlEncoder().withoutPadding(), 32);
 
     @Autowired
-    OAuthHandoffs(JdbcTemplate jdbc, UserRepository users) {
-        this(jdbc, users, Clock.systemUTC());
+    OAuthHandoffs(JdbcTemplate jdbc, UserRepository users, OAuthProperties properties) {
+        this(jdbc, users, properties, Clock.systemUTC());
     }
 
-    OAuthHandoffs(JdbcTemplate jdbc, UserRepository users, Clock clock) {
+    OAuthHandoffs(JdbcTemplate jdbc, UserRepository users, OAuthProperties properties, Clock clock) {
         this.jdbc = jdbc;
         this.users = users;
         this.clock = clock;
+        // IMS's own public URL, not the web app's idea of it: the browser must come back to the
+        // host whose session started the sign-in, or it brings no session cookie.
+        this.handoffUrl = properties.issuer() + HandoffAuthenticationFilter.HANDOFF_PATH;
     }
 
     /** A code for the caller, for the request ID the IMS session sent the browser out with. */
@@ -69,7 +74,8 @@ public class OAuthHandoffs {
         String code = codes.generateKey();
         jdbc.update("INSERT INTO oauth_handoffs (code_hash, request_id, user_id, expires_at) VALUES (?, ?, ?, ?)",
                 hash(code), requestId, userId, now.plus(TTL));
-        return new OAuthHandoffResponse(code, TTL.toSeconds());
+        return new OAuthHandoffResponse(code, TTL.toSeconds(),
+                UriComponentsBuilder.fromUriString(handoffUrl).queryParam("code", code).build().toUriString());
     }
 
     /**
