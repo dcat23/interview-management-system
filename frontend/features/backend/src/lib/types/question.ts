@@ -90,3 +90,19 @@ export const unlinkQuestionSchema = z.object({
 });
 export type UnlinkQuestionRequest = z.infer<typeof unlinkQuestionSchema>;
 export type UnlinkQuestionResponse = void;
+
+/**
+ * [reorder-session-questions]
+ * next-feature@0.2.4
+ *
+ * PUT /sessions/:id/questions/order. Admin, or the session's assigned
+ * supporter. Linked questions left out of the list follow in their current
+ * order. 404 if one isn't linked to the session.
+ */
+export const reorderSessionQuestionsSchema = z.object({
+  questionIds: z.array(z.string().uuid()).min(1),
+});
+export type ReorderSessionQuestionsRequest = z.infer<
+  typeof reorderSessionQuestionsSchema
+>;
+export type ReorderSessionQuestionsResponse = void;
