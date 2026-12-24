@@ -81,8 +81,8 @@ export function AwaitingDecision() {
     page,
     limit: PAGE_SIZE,
     status: 'IN_REVIEW',
-    // Oldest decision first — longest-waiting candidates surface at the top.
-    sort: 'statusChangedAt,asc',
+    // Latest first — sessions that just entered review surface at the top.
+    sort: 'statusChangedAt,desc',
   });
   const transition = useTransitionSessionStatus();
 

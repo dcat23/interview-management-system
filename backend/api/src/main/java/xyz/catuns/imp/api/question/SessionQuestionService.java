@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import xyz.catuns.imp.api.config.CacheConfig;
 import xyz.catuns.imp.api.question.dto.LinkQuestionRequest;
+import xyz.catuns.imp.api.question.dto.ReorderQuestionsRequest;
 import xyz.catuns.imp.api.question.dto.SessionQuestionResponse;
 import xyz.catuns.imp.api.question.entity.SessionQuestion;
 import xyz.catuns.imp.api.question.repository.SessionQuestionRepository;
@@ -15,10 +16,12 @@ import xyz.catuns.imp.api.questionbank.dto.BankQuestion;
 import xyz.catuns.imp.api.session.repository.InterviewSessionRepository;
 import xyz.catuns.imp.api.user.entity.User;
 import xyz.catuns.imp.api.user.repository.UserRepository;
+import xyz.catuns.spring.base.exception.controller.BadRequestException;
 import xyz.catuns.spring.base.exception.controller.ConflictException;
 import xyz.catuns.spring.base.exception.controller.NotFoundException;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -75,6 +78,38 @@ public class SessionQuestionService {
         SessionQuestion sq = sessionQuestionRepository.findBySessionIdAndQuestionId(sessionId, questionId)
                 .orElseThrow(() -> new NotFoundException("Link not found"));
         sessionQuestionRepository.delete(sq);
+    }
+
+    /**
+     * Numbers the session's questions from 1 in the given order. Linked questions the request leaves
+     * out (say, one approved since the caller loaded the list) follow, in their current order.
+     */
+    @PreAuthorize("hasRole('ADMIN') or (hasRole('SUPPORTER') and @sessionQuestionService.isAssignedSupporter(#sessionId, authentication.name))")
+    @Transactional
+    @CacheEvict(value = CacheConfig.QUESTIONS_BY_SESSION, key = "#sessionId")
+    public void reorder(UUID sessionId, ReorderQuestionsRequest request) {
+        sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new NotFoundException("Session not found"));
+        Map<UUID, SessionQuestion> remaining = new LinkedHashMap<>();
+        sessionQuestionRepository.findBySessionIdOrderByDisplayOrder(sessionId)
+                .forEach(sq -> remaining.put(sq.getQuestionId(), sq));
+        if (request.questionIds().stream().distinct().count() != request.questionIds().size()) {
+            throw new BadRequestException("questionIds must not repeat a question");
+        }
+
+        List<SessionQuestion> ordered = new ArrayList<>(remaining.size());
+        for (UUID questionId : request.questionIds()) {
+            SessionQuestion sq = remaining.remove(questionId);
+            if (sq == null) {
+                throw new NotFoundException("Question is not linked to this session");
+            }
+            ordered.add(sq);
+        }
+        ordered.addAll(remaining.values());
+        for (int i = 0; i < ordered.size(); i++) {
+            ordered.get(i).setDisplayOrder(i + 1);
+        }
+        sessionQuestionRepository.saveAll(ordered);
     }
 
     public boolean isAssignedSupporter(UUID sessionId, String email) {

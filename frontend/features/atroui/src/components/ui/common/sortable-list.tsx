@@ -32,6 +32,8 @@ interface SortableListItemProps {
   isExpanded?: boolean
   className?: string
   handleDrag: () => void
+  /** Called when the item is dropped, after the last reorder. */
+  onDragEnd?: () => void
 }
 
 function SortableListItem({
@@ -41,6 +43,7 @@ function SortableListItem({
   onRemoveItem,
   renderExtra,
   handleDrag,
+  onDragEnd,
   isExpanded,
   className,
 }: SortableListItemProps) {
@@ -57,6 +60,7 @@ function SortableListItem({
 
   const handleDragEnd = () => {
     setIsDragging(false)
+    onDragEnd?.()
   }
 
   return (
@@ -114,7 +118,7 @@ function SortableListItem({
           <div ref={ref} className={cn(isExpanded ? "" : "", "z-20 ")}>
             <motion.div
               layout="position"
-              className="flex items-center justify-center "
+              className="flex items-start"
             >
               <AnimatePresence>
                 {!isExpanded ? (
@@ -123,10 +127,10 @@ function SortableListItem({
                     animate={{ opacity: 1, filter: "blur(0px)" }}
                     exit={{ opacity: 0, filter: "blur(4px)" }}
                     transition={{ duration: 0.001 }}
-                    className="flex  items-center space-x-2 "
+                    className="flex w-full min-w-0 items-start gap-2 py-2.5 pr-3 text-left"
                   >
                     {/* List Remove Actions */}
-                    <div className="pl-3 pt-1">
+                    <div className="pl-3">
                       <Checkbox
                         checked={item.checked}
                         id={`checkbox-${item.id}`}
@@ -136,14 +140,14 @@ function SortableListItem({
                       />
                     </div>
                     {/* List Order */}
-                    <p className="font-mono text-xs pl-1 text-white/50">
+                    <p className="pl-1 font-mono text-xs leading-5 text-white/50">
                       {order + 1}
                     </p>
 
                     {/* List Title */}
                     <motion.div
                       key={`${item.checked}`}
-                      className=" px-1 min-w-[150px]"
+                      className="min-w-0 flex-1 px-1"
                       initial={{
                         opacity: 0,
                         filter: "blur(4px)",
@@ -157,12 +161,17 @@ function SortableListItem({
                     >
                       <h4
                         className={cn(
-                          "tracking-tighter text-base md:text-lg ",
-                          item.checked ? "text-red-400" : "text-white/70"
+                          "text-sm leading-5 break-words whitespace-pre-wrap",
+                          item.checked ? "text-red-400" : "text-white/90"
                         )}
                       >
-                        {item.checked ? "Delete" : ` ${item.text}`}
+                        {item.checked ? "Delete" : item.text}
                       </h4>
+                      {!item.checked && item.description ? (
+                        <p className="mt-1 text-xs break-words text-white/50">
+                          {item.description}
+                        </p>
+                      ) : null}
                     </motion.div>
                   </motion.div>
                 ) : null}

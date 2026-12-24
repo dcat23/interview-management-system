@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, useTransition, type Dispatch, type SetStateAction } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { BookOpenIcon, ClockIcon, Loader2Icon, PlusIcon, SearchIcon, XCircleIcon } from 'lucide-react';
 import type { InterviewSession, ProposalMatch, Question, SessionQuestion } from '@feature/base/server';
@@ -11,6 +11,7 @@ import {
   getSessionProposalsAction,
   getSessionQuestionsAction,
   linkQuestionAction,
+  reorderSessionQuestionsAction,
   unlinkQuestionAction,
 } from '@feature/backend';
 import { useClients } from '@feature/backend/hooks/client/use-clients';
@@ -39,8 +40,12 @@ interface Props {
 }
 
 export function SessionQuestionsDialog({ session }: Props) {
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<LinkedItem[]>([]);
+  const itemsRef = useRef<LinkedItem[]>([]);
+  // Question ids in the order the backend has them.
+  const savedOrderRef = useRef<string[]>([]);
   const seededRef = useRef(false);
   const idMapRef = useRef(new Map<string, number>());
   const nextIdRef = useRef(1);
@@ -69,9 +74,9 @@ export function SessionQuestionsDialog({ session }: Props) {
   function toItem(sessionQuestion: SessionQuestion, question: Question): LinkedItem {
     return {
       id: numericIdFor(question.id),
-      text: question.topic,
+      text: question.body,
       checked: false,
-      description: question.body,
+      description: question.topic,
       sessionQuestion,
       question,
     };
@@ -112,11 +117,17 @@ export function SessionQuestionsDialog({ session }: Props) {
   });
 
   useEffect(() => {
-    if (open && sessionQuestionsQuery.data && !seededRef.current) {
+    // Wait out a refetch: the cached list may predate the last links, removals and reorders.
+    if (open && sessionQuestionsQuery.data && !sessionQuestionsQuery.isFetching && !seededRef.current) {
       seededRef.current = true;
+      savedOrderRef.current = sessionQuestionsQuery.data.map(({ sessionQuestion }) => sessionQuestion.questionId);
       setItems(sessionQuestionsQuery.data.map(({ sessionQuestion, question }) => toItem(sessionQuestion, question)));
     }
-  }, [open, sessionQuestionsQuery.data]);
+  }, [open, sessionQuestionsQuery.data, sessionQuestionsQuery.isFetching]);
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
@@ -125,6 +136,7 @@ export function SessionQuestionsDialog({ session }: Props) {
       setItems([]);
       setQuery('');
       setDebouncedQuery('');
+      void queryClient.invalidateQueries({ queryKey: ['session-questions', session.id], refetchType: 'none' });
     }
   }
 
@@ -163,9 +175,30 @@ export function SessionQuestionsDialog({ session }: Props) {
       const response = await unlinkQuestionAction({ sessionId: session.id, questionId: item.sessionQuestion.questionId });
       if (!response.success) {
         toast.error(response.message ?? 'Failed to remove question');
-        setItems((prev) =>
-          [...prev, item].sort((a, b) => a.sessionQuestion.displayOrder - b.sessionQuestion.displayOrder),
-        );
+        setItems((prev) => inSavedOrder([...prev, item]));
+      }
+    });
+  }
+
+  function inSavedOrder(list: LinkedItem[]) {
+    const position = (item: LinkedItem) => {
+      const index = savedOrderRef.current.indexOf(item.sessionQuestion.questionId);
+      return index === -1 ? savedOrderRef.current.length : index;
+    };
+    return [...list].sort((a, b) => position(a) - position(b));
+  }
+
+  function handleDragEnd() {
+    const questionIds = itemsRef.current.map((item) => item.sessionQuestion.questionId);
+    const saved = savedOrderRef.current.filter((id) => questionIds.includes(id));
+    if (questionIds.join() === saved.join()) return;
+    startMutation(async () => {
+      const response = await reorderSessionQuestionsAction(session.id, { questionIds });
+      if (response.success) {
+        savedOrderRef.current = questionIds;
+      } else {
+        toast.error(response.message ?? 'Failed to save the new order');
+        setItems(inSavedOrder);
       }
     });
   }
@@ -187,6 +220,7 @@ export function SessionQuestionsDialog({ session }: Props) {
   async function linkQuestion(question: Question) {
     const response = await linkQuestionAction(session.id, { questionId: question.id, displayOrder: items.length + 1 });
     if (response.success && response.data) {
+      savedOrderRef.current = [...savedOrderRef.current, question.id];
       setItems((prev) => [...prev, toItem(response.data, question)]);
       toast.success('Question linked to session');
     } else {
@@ -232,6 +266,7 @@ export function SessionQuestionsDialog({ session }: Props) {
         onCompleteItem={onCompleteItem}
         onRemoveItem={onRemoveItem}
         handleDrag={() => undefined}
+        onDragEnd={handleDragEnd}
         className="my-2"
       />
     );
@@ -263,7 +298,7 @@ export function SessionQuestionsDialog({ session }: Props) {
             <span className="font-mono text-xs text-muted-foreground">{items.length}</span>
           </div>
 
-          {sessionQuestionsQuery.isLoading ? (
+          {sessionQuestionsQuery.isLoading || (sessionQuestionsQuery.isFetching && items.length === 0) ? (
             <div className="flex items-center justify-center py-8">
               <Loader2Icon className="h-4 w-4 animate-spin text-muted-foreground" />
             </div>

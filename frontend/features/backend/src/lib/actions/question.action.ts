@@ -7,11 +7,13 @@ import {
   getQuestionById,
   getSessionQuestions,
   linkQuestion,
+  reorderSessionQuestions,
   unlinkQuestion,
 } from './question';
 import {
   type GetQuestionsRequest,
   type LinkQuestionRequest,
+  type ReorderSessionQuestionsRequest,
   type UnlinkQuestionRequest,
 } from '../types/question';
 
@@ -72,4 +74,15 @@ export async function linkQuestionAction(
  */
 export async function unlinkQuestionAction(options: UnlinkQuestionRequest) {
   return unlinkQuestion(options);
+}
+
+/**
+ * [reorder-session-questions]
+ * next-feature@0.2.4
+ */
+export async function reorderSessionQuestionsAction(
+  sessionId: string,
+  options: ReorderSessionQuestionsRequest,
+) {
+  return reorderSessionQuestions(sessionId, options);
 }

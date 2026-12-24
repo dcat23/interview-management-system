@@ -1221,6 +1221,24 @@ Returns `404` if the question is inactive or does not exist.
 
 ---
 
+### `PUT /sessions/:id/questions/order` · `admin` `supporter`
+
+Save the order of a session's questions. `displayOrder` is renumbered from `1` in the order given; linked questions left out of the request follow in their current order.
+
+**Role constraint:** Supporter must be the assigned supporter for this session.
+
+**Request**
+```json
+{ "questionIds": ["uuid", "uuid"] }
+```
+
+Returns `400` if the list is empty or repeats a question.
+Returns `404` if a question is not linked to this session.
+
+**Response `204`** No content.
+
+---
+
 ### `DELETE /sessions/:id/questions/:question_id` · `admin` `supporter`
 
 Unlink a question from a session. The question remains in the bank.

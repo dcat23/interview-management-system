@@ -5,6 +5,7 @@ import { toRecord } from '@feature/base/server';
 import api from '../config/client';
 import {
   linkQuestionSchema,
+  reorderSessionQuestionsSchema,
   unlinkQuestionSchema,
   updateQuestionSchema,
   type ExportQuestionsByClientResponse,
@@ -15,6 +16,8 @@ import {
   type GetSessionQuestionsResponse,
   type LinkQuestionRequest,
   type LinkQuestionResponse,
+  type ReorderSessionQuestionsRequest,
+  type ReorderSessionQuestionsResponse,
   type UnlinkQuestionRequest,
   type UnlinkQuestionResponse,
   type UpdateQuestionRequest,
@@ -137,6 +140,26 @@ export const unlinkQuestion = withApi(
     const { sessionId, questionId } = parsed.data;
     return api.delete<UnlinkQuestionResponse>(
       `/sessions/${sessionId}/questions/${questionId}`,
+    );
+  },
+  {},
+);
+
+/**
+ * [reorder-session-questions]
+ * next-feature@0.2.4
+ */
+export const reorderSessionQuestions = withApi(
+  async (sessionId: string, options: ReorderSessionQuestionsRequest) => {
+    const parsed = reorderSessionQuestionsSchema.safeParse(options);
+
+    if (!parsed.success) {
+      throw parsed.error;
+    }
+
+    return api.put<ReorderSessionQuestionsResponse>(
+      `/sessions/${sessionId}/questions/order`,
+      parsed.data,
     );
   },
   {},

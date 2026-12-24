@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -27,6 +28,7 @@ import xyz.catuns.imp.api.common.dto.PageResponse;
 import xyz.catuns.imp.api.question.dto.CreateQuestionRequest;
 import xyz.catuns.imp.api.question.dto.LinkQuestionRequest;
 import xyz.catuns.imp.api.question.dto.QuestionResponse;
+import xyz.catuns.imp.api.question.dto.ReorderQuestionsRequest;
 import xyz.catuns.imp.api.question.dto.SessionPrepResponse;
 import xyz.catuns.imp.api.question.dto.SessionQuestionResponse;
 import xyz.catuns.imp.api.question.dto.UpdateQuestionRequest;
@@ -111,6 +113,12 @@ public class QuestionController {
     @GetMapping("/sessions/{sessionId}/prep")
     public SessionPrepResponse prep(@PathVariable UUID sessionId, Authentication authentication) {
         return sessionPrepService.prep(sessionId, authentication);
+    }
+
+    @PutMapping("/sessions/{sessionId}/questions/order")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reorder(@PathVariable UUID sessionId, @Valid @RequestBody ReorderQuestionsRequest request) {
+        sessionQuestionService.reorder(sessionId, request);
     }
 
     @DeleteMapping("/sessions/{sessionId}/questions/{questionId}")

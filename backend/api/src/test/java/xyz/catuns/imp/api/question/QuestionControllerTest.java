@@ -8,19 +8,23 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import xyz.catuns.imp.api.TestcontainersConfiguration;
 import xyz.catuns.imp.api.auth.dto.LoginRequest;
 import xyz.catuns.imp.api.client.entity.Client;
 import xyz.catuns.imp.api.client.repository.ClientRepository;
+import xyz.catuns.imp.api.config.CacheConfig;
 import xyz.catuns.imp.api.process.entity.InterviewProcess;
 import xyz.catuns.imp.api.process.repository.InterviewProcessRepository;
 import xyz.catuns.imp.api.question.dto.CreateQuestionRequest;
 import xyz.catuns.imp.api.question.dto.LinkQuestionRequest;
+import xyz.catuns.imp.api.question.dto.ReorderQuestionsRequest;
 import xyz.catuns.imp.api.question.dto.UpdateQuestionRequest;
 import xyz.catuns.imp.api.question.repository.SessionQuestionRepository;
 import xyz.catuns.imp.api.question.entity.SessionQuestion;
@@ -35,6 +39,7 @@ import xyz.catuns.imp.api.user.repository.UserRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
@@ -56,6 +61,7 @@ class QuestionControllerTest {
     @Autowired SessionQuestionRepository sessionQuestionRepository;
     @Autowired FakeQuestionBank bank;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired CacheManager cacheManager;
 
     private static final String ADMIN_EMAIL         = "q-admin@example.com";
     private static final String ADMIN_PASSWORD      = "AdminPass123!";
@@ -522,6 +528,89 @@ class QuestionControllerTest {
             mockMvc.perform(delete("/sessions/" + sessionId + "/questions/" + seededQuestionId)
                             .header("Authorization", "Bearer " + supporter2Token))
                     .andExpect(status().isForbidden());
+        }
+    }
+
+    @Nested
+    @DisplayName("PUT /sessions/{sessionId}/questions/order")
+    class ReorderQuestions {
+
+        private UUID first;
+        private UUID second;
+        private UUID third;
+
+        @BeforeEach
+        void linkThree() {
+            sessionQuestionRepository.deleteAll(
+                    sessionQuestionRepository.findBySessionIdOrderByDisplayOrder(sessionId));
+            first = linked(1);
+            second = linked(2);
+            third = linked(3);
+            // The session is shared and these links bypass the API, so drop the list other tests cached.
+            Objects.requireNonNull(cacheManager.getCache(CacheConfig.QUESTIONS_BY_SESSION)).clear();
+        }
+
+        @Test
+        @DisplayName("assigned supporter reorders → 204, and the list follows the new order")
+        void assignedSupporterReorders() throws Exception {
+            // Read first, so a cached list has to be cleared.
+            expectOrder(first, second, third);
+
+            reorder(supporter1Token, List.of(third, first, second)).andExpect(status().isNoContent());
+
+            expectOrder(third, first, second);
+        }
+
+        @Test
+        @DisplayName("linked questions left out follow the given ones")
+        void leftOutQuestionsFollow() throws Exception {
+            reorder(adminToken, List.of(third)).andExpect(status().isNoContent());
+
+            expectOrder(third, first, second);
+        }
+
+        @Test
+        @DisplayName("question not linked to the session → 404, order unchanged")
+        void notLinked() throws Exception {
+            reorder(adminToken, List.of(third, UUID.randomUUID())).andExpect(status().isNotFound());
+
+            expectOrder(first, second, third);
+        }
+
+        @Test
+        @DisplayName("repeated or missing question IDs → 400")
+        void invalidIds() throws Exception {
+            reorder(adminToken, List.of(first, first)).andExpect(status().isBadRequest());
+            reorder(adminToken, List.of()).andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("unassigned supporter cannot reorder → 403")
+        void unassignedSupporterForbidden() throws Exception {
+            reorder(supporter2Token, List.of(third, first, second)).andExpect(status().isForbidden());
+        }
+
+        private UUID linked(int displayOrder) {
+            SessionQuestion link = new SessionQuestion();
+            link.setSessionId(sessionId);
+            link.setQuestionId(freshQuestion());
+            link.setDisplayOrder(displayOrder);
+            return sessionQuestionRepository.save(link).getQuestionId();
+        }
+
+        private ResultActions reorder(String token, List<UUID> questionIds) throws Exception {
+            return mockMvc.perform(put("/sessions/" + sessionId + "/questions/order")
+                    .header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new ReorderQuestionsRequest(questionIds))));
+        }
+
+        private void expectOrder(UUID... questionIds) throws Exception {
+            mockMvc.perform(get("/sessions/" + sessionId + "/questions")
+                            .header("Authorization", "Bearer " + adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$[*].questionId", contains(
+                            java.util.Arrays.stream(questionIds).map(UUID::toString).toArray())));
         }
     }
 
