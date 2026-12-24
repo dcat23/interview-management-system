@@ -1,5 +1,9 @@
 package xyz.catuns.imp.api.oauth;
 
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationServerMetadata;
+import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import java.util.List;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -86,6 +90,8 @@ class AuthorizationServerConfig {
                         .authorizationConsentService(consents)
                         .authorizationServerSettings(settings)
                         .tokenGenerator(tokenGenerator)
+                        .authorizationServerMetadataEndpoint(metadata -> metadata
+                                .authorizationServerMetadataCustomizer(AuthorizationServerConfig::advertiseSupportedOnly))
                         .clientAuthentication(clientAuthentication -> clientAuthentication
                                 .authenticationConverter(new PublicClientRefreshAuthentication.Converter())
                                 .authenticationProvider(new PublicClientRefreshAuthentication.Provider(clients)))
@@ -192,5 +198,38 @@ class AuthorizationServerConfig {
     TrustedIssuer mcpAccessTokenIssuer(OAuthProperties properties, JwtKeys keys,
                                        OAuth2AuthorizationService authorizations) {
         return McpAccessTokens.trustedIssuer(properties, keys, authorizations);
+    }
+
+    /**
+     * Spring's metadata lists everything the library can do. Narrow it to what IMS allows, so
+     * clients don't pick a grant or method that will be refused: code and refresh grants only
+     * (McpClients), {@code none} for public clients at the token and revocation endpoints
+     * (PublicClientRefreshAuthentication), no mTLS and no DPoP (the MCP resource accepts plain
+     * bearer tokens).
+     */
+    static void advertiseSupportedOnly(OAuth2AuthorizationServerMetadata.Builder metadata) {
+        List<String> secret = List.of(
+                ClientAuthenticationMethod.CLIENT_SECRET_BASIC.getValue(),
+                ClientAuthenticationMethod.CLIENT_SECRET_POST.getValue());
+        List<String> secretOrNone = List.of(
+                ClientAuthenticationMethod.CLIENT_SECRET_BASIC.getValue(),
+                ClientAuthenticationMethod.CLIENT_SECRET_POST.getValue(),
+                ClientAuthenticationMethod.NONE.getValue());
+        metadata.grantTypes(grants -> {
+                    grants.clear();
+                    grants.add(AuthorizationGrantType.AUTHORIZATION_CODE.getValue());
+                    grants.add(AuthorizationGrantType.REFRESH_TOKEN.getValue());
+                })
+                .tokenEndpointAuthenticationMethods(methods -> replace(methods, secretOrNone))
+                .tokenRevocationEndpointAuthenticationMethods(methods -> replace(methods, secretOrNone))
+                .tokenIntrospectionEndpointAuthenticationMethods(methods -> replace(methods, secret))
+                .scopes(scopes -> replace(scopes, List.of(OAuthProperties.MCP_SCOPE)))
+                .tlsClientCertificateBoundAccessTokens(false)
+                .claims(claims -> claims.remove("dpop_signing_alg_values_supported"));
+    }
+
+    private static void replace(List<String> values, List<String> with) {
+        values.clear();
+        values.addAll(with);
     }
 }
