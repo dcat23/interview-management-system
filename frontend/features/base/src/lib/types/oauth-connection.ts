@@ -25,6 +25,8 @@ export interface OAuthApp {
   name: string;
   redirectHosts: string[];
   preRegistered: boolean;
+  /** The backend's /oauth2/authorize on its public URL: where the consent forms post. */
+  authorizeUrl: string;
 }
 
 /**
@@ -34,4 +36,6 @@ export interface OAuthApp {
 export interface OAuthHandoff {
   code: string;
   expiresIn: number;
+  /** /oauth2/handoff?code=... on the backend's public URL: where to send the browser. */
+  handoffUrl: string;
 }

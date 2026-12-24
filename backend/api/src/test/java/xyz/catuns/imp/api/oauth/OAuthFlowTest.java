@@ -367,7 +367,8 @@ class OAuthFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Connected Agent"))
                 .andExpect(jsonPath("$.redirectHosts[0]").value("agent.example.com"))
-                .andExpect(jsonPath("$.preRegistered").value(false));
+                .andExpect(jsonPath("$.preRegistered").value(false))
+                .andExpect(jsonPath("$.authorizeUrl").value(ISSUER + "/oauth2/authorize"));
         mockMvc.perform(get("/oauth-apps/nope").header(HttpHeaders.AUTHORIZATION, "Bearer " + supporterToken))
                 .andExpect(status().isNotFound());
 
@@ -570,6 +571,7 @@ class OAuthFlowTest {
                         .content(objectMapper.writeValueAsString(Map.of("request", requestId))))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.expiresIn").value(60))
+                .andExpect(jsonPath("$.handoffUrl").value(org.hamcrest.Matchers.startsWith(ISSUER + "/oauth2/handoff?code=")))
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readTree(body).get("code").asString();
     }

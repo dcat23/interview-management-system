@@ -276,10 +276,14 @@ A handoff code that signs the caller in to IMS's OAuth session, in the browser I
 
 **Response `201`**
 ```json
-{ "code": "...", "expiresIn": 60 }
+{
+  "code": "...",
+  "expiresIn": 60,
+  "handoffUrl": "https://ims-api.catuns.xyz/oauth2/handoff?code=..."
+}
 ```
 
-Single-use, and valid only in the browser session that was sent out with `request`. `400` for a malformed request ID; `403` for other roles, API keys and MCP tokens.
+Send the browser to `handoffUrl`: it is on IMS's public URL (`IMS_PUBLIC_URL`), the host whose session started the sign-in, so the browser brings that session's cookie. Single-use, and valid only in the browser session that was sent out with `request`. `400` for a malformed request ID; `403` for other roles, API keys and MCP tokens.
 
 ---
 
@@ -293,11 +297,12 @@ What the consent page shows about a client asking for access.
   "clientId": "...",
   "name": "Claude",
   "redirectHosts": ["claude.ai"],
-  "preRegistered": false
+  "preRegistered": false,
+  "authorizeUrl": "https://ims-api.catuns.xyz/oauth2/authorize"
 }
 ```
 
-A self-registered client chose its own `name`; `redirectHosts` says where the user returns. `404` for an unknown client.
+A self-registered client chose its own `name`; `redirectHosts` says where the user returns. The consent forms post to `authorizeUrl`, on IMS's public URL like `handoffUrl`. `404` for an unknown client.
 
 ---
 
