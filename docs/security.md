@@ -59,15 +59,16 @@ Both resolve to the same `ApiKey` row, the same owning supporter, and the same g
 
 ### MCP over OAuth
 
-MCP clients that only connect over OAuth (Claude and ChatGPT connectors among them) sign in through IMS itself: IMS is an OAuth 2.1 authorization server (Spring Authorization Server, part of Spring Security 7.2; package `oauth`, Flyway `V6`). API keys keep working next to it, for scripts and clients that take a plain token.
+MCP clients that only connect over OAuth (Claude and ChatGPT connectors among them) sign in through IMS itself: IMS is an OAuth 2.1 authorization server (Spring Authorization Server, part of Spring Security 7.2; package `oauth`, Flyway `V6` and `V7`). Users sign in and approve clients in the web app (`IMS_WEB_URL`). API keys keep working next to it, for scripts and clients that take a plain token.
 
 **How a client connects:**
 
 1. It calls the MCP endpoint (`/mcp/sse`) and gets `401` with `WWW-Authenticate: Bearer resource_metadata=".../.well-known/oauth-protected-resource"`.
 2. That metadata (RFC 9728) names the authorization server (`authorization_servers`, IMS's public URL `IMS_PUBLIC_URL`) and the one scope, `mcp`. The server's own metadata is at `/.well-known/oauth-authorization-server` (RFC 8414). It lists only what IMS allows: the `authorization_code` and `refresh_token` grants, the `mcp` scope, `client_secret_basic`, `client_secret_post` and `none` (public clients) at the token and revocation endpoints, and no mTLS or DPoP.
 3. The client registers itself at `/oauth2/register` (RFC 7591, open: `OAUTH_OPEN_REGISTRATION`), or uses a client ID and secret a supporter created in Settings.
-4. The user's browser goes to `/oauth2/authorize`, signs in at `/login` with their IMS email and password, and approves the consent page (once per client).
-5. The client exchanges the code at `/oauth2/token`, with PKCE, for an access token (1 hour) and a refresh token (30 days, rotated on every use).
+4. The user's browser goes to `/oauth2/authorize`. Not signed in there, it goes to the web app's `/oauth/continue?request=<id>`; the request ID is kept in the IMS session (`WebSignInEntryPoint`). The web app signs the user in if needed (`/login?next=...`), then, with the user's token, gets a handoff code for that request ID (`POST /oauth-handoffs`) and sends the browser to `/oauth2/handoff?code=...`. That signs the IMS session in and resumes the authorize request (`HandoffAuthenticationFilter`). A user already signed in to the web app types no password.
+5. IMS redirects to the web app's consent page, `/oauth/consent?client_id&scope&state` (once per client). Its Allow and Deny forms post straight back to `/oauth2/authorize`; Deny sends the client `access_denied`.
+6. The client exchanges the code at `/oauth2/token`, with PKCE, for an access token (1 hour) and a refresh token (30 days, rotated on every use).
 
 | Property            | Value                                                                                                                                                                                                                        |
 |---------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -79,12 +80,15 @@ MCP clients that only connect over OAuth (Claude and ChatGPT connectors among th
 | Redirect URIs       | HTTPS, or HTTP to localhost (RFC 8252); matched exactly                                                                                                                                                                     |
 | Public clients      | Registered with `token_endpoint_auth_method: none`. They refresh and revoke with `client_id` alone (Spring alone would need a PKCE verifier there), which OAuth 2.1 allows because refresh tokens rotate                    |
 | Pre-registered      | `POST /oauth-clients` (admin, supporter): client ID `ims_…`, a secret shown once and stored as a BCrypt hash, `client_secret_basic` or `client_secret_post`. `GET` lists the caller's; `DELETE /oauth-clients/{id}` (owner or admin) removes the client and its grants |
+| Handoff codes       | `oauth_handoffs` (`V7`): single-use, 60 seconds, stored as a SHA-256 hash. Bound to the request ID of the IMS session that sent the browser out, so a code minted for one browser can't sign in another (no session swap: an attacker can't connect a victim's app to the attacker's account). Admin and supporter tokens only; MCP tokens and API keys can't mint them. A refused code returns the browser to `/oauth/continue?error=expired` |
+| Same site           | The web app and IMS must share a site (`ims.catuns.xyz` and `ims-api.catuns.xyz`, or localhost), so the browser sends IMS's session cookie (`SameSite=Lax` by default) on the form posts and redirects between them. Vercel preview URLs aren't on the site, so connectors sign in only through the real domain |
+| Connected apps      | `GET /oauth-connections` lists the clients holding a live grant for the caller; `DELETE /oauth-connections/{clientId}` deletes the caller's grants and consent for one, so its tokens stop working at once and the next sign-in asks again. In Settings, Connected apps |
 | Question bank calls | IMS relays only its own user tokens to the bank. For an MCP access token it signs a five-minute bank token for the same user (`uid`) with `ROLE_AI_AGENT`, as for an API key                                              |
 | Logging             | `RequestLoggingFilter` records an OAuth agent call as `oauth:<client_id>`                                                                                                                                                  |
 
-**Chains:** three, in order. The authorization server's endpoints (`-300`, sessions on); the sign-in form `/login` (`-200`, sessions on, CSRF on, signs users in as plain Spring Security users because the grant stores the signed-in user as JSON); and the jwt starter's stateless main chain (`-100`), which accepts MCP access tokens as a second trusted issuer next to IMS's own (`ims`).
+**Chains:** three, in order. The authorization server's endpoints (`-300`, sessions on; Spring skips CSRF on its own endpoints: the consent post is checked against the grant's `state`, and CORS lets only the web app's origin post to `/oauth2/authorize`, other endpoints keeping `jwt.security.cors`); the handoff `/oauth2/handoff` (`-200`, sessions on, signs users in as plain Spring Security users without a password because the grant stores the signed-in user as JSON, and changes the session ID); and the jwt starter's stateless main chain (`-100`), which accepts MCP access tokens as a second trusted issuer next to IMS's own (`ims`).
 
-**Not yet:** a page listing a user's connected clients (dynamically registered ones can be revoked only through the client, or by an admin in the database); rate limits on `/oauth2/register`; OpenID Connect (`/.well-known/openid-configuration`), which MCP clients do not need; the Streamable HTTP MCP transport (IMS serves the SSE transport).
+**Not yet:** rate limits on `/oauth2/register`; OpenID Connect (`/.well-known/openid-configuration`), which MCP clients do not need; the Streamable HTTP MCP transport (IMS serves the SSE transport).
 
 ---
 

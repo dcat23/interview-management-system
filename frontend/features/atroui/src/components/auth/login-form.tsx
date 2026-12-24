@@ -24,11 +24,17 @@ interface Props extends React.ComponentProps<'div'> {
     formData: FormData,
   ) => Promise<ApiResponse<LoginRequest>>;
   initialState?: LoginRequest;
+  /** Where to go after signing in; checked by the caller (safeOAuthNext). Defaults to the role's home. */
+  redirectTo?: string;
+  /** Overrides the card's description, e.g. why the user is asked to sign in. */
+  description?: string;
 }
 
 export function LoginForm({
   action = loginFormAction,
   initialState = { email: '', password: '' },
+  redirectTo = '/',
+  description,
   className,
   ...props
 }: Props) {
@@ -39,9 +45,9 @@ export function LoginForm({
 
   useEffect(() => {
     if (formState.success) {
-      router.push('/');
+      router.push(redirectTo);
     }
-  }, [formState.success, router]);
+  }, [formState.success, router, redirectTo]);
 
   useEffect(() => {
     if (!formState.message) return;
@@ -61,7 +67,7 @@ export function LoginForm({
         <CardHeader className="text-center">
           <CardTitle className="text-xl">Welcome back</CardTitle>
           <CardDescription>
-            Sign in to your {PROJECT_NAME} account
+            {description ?? `Sign in to your ${PROJECT_NAME} account`}
           </CardDescription>
         </CardHeader>
         <CardContent>

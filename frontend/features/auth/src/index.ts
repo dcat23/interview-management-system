@@ -4,5 +4,6 @@
 export type { AuthError, JWT, Session, User } from './lib/types/next-auth';
 
 export * from './lib/actions/auth.action';
+export * from './lib/constants/oauth';
 export * from './lib/constants/roles';
 export * from './lib/types/auth';

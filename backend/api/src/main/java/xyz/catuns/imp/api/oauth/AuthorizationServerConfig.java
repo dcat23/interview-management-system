@@ -12,14 +12,10 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
-import org.springframework.security.authentication.ProviderManager;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.oauth2.server.authorization.OAuth2AuthorizationServerConfigurer;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.authorization.JdbcOAuth2AuthorizationConsentService;
@@ -35,7 +31,12 @@ import org.springframework.security.oauth2.server.authorization.token.Delegating
 import org.springframework.security.oauth2.server.authorization.token.JwtGenerator;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
+import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import xyz.catuns.imp.api.user.UserService;
 import xyz.catuns.imp.api.user.repository.UserRepository;
@@ -51,8 +52,12 @@ import xyz.catuns.spring.jwt.core.trust.TrustedIssuer;
  *       {@code ims.oauth.open-registration}), {@code /oauth2/revoke}, {@code /oauth2/introspect},
  *       {@code /oauth2/jwks} and {@code /.well-known/oauth-authorization-server}. The MCP side's
  *       {@code /.well-known/oauth-protected-resource} is on the main chain (SecurityConfig).</li>
- *   <li><b>Sign-in</b>: {@code /login}, a session-based form with IMS email and password, used only
- *       on the way to {@code /oauth2/authorize}. The rest of IMS stays stateless.</li>
+ *   <li><b>Sign-in and consent</b>: in the web app ({@code ims.oauth.web-url}). Not signed in at
+ *       {@code /oauth2/authorize}, the browser goes to its {@code /oauth/continue}; the web app,
+ *       holding the user's token, gets a handoff code ({@link OAuthHandoffs}), and
+ *       {@code /oauth2/handoff} signs this session in with it ({@link HandoffAuthenticationFilter}).
+ *       Consent is the web app's {@code /oauth/consent}, which posts back to
+ *       {@code /oauth2/authorize}. Only these steps use a session; the rest of IMS stays stateless.</li>
  *   <li><b>Tokens</b>: JWTs signed with IMS's key, for the MCP resource only, granting
  *       {@code ROLE_AI_AGENT} ({@link McpAccessTokens}).</li>
  *   <li><b>Clients</b>: in {@code oauth2_registered_client}; pre-registered ones are created in
@@ -63,13 +68,12 @@ import xyz.catuns.spring.jwt.core.trust.TrustedIssuer;
 @EnableConfigurationProperties(OAuthProperties.class)
 class AuthorizationServerConfig {
 
-    /** Ahead of the sign-in chain and the jwt starter's main chain (order -100). */
+    /** Ahead of the handoff chain and the jwt starter's main chain (order -100). */
     static final int AUTHORIZATION_SERVER_ORDER = -300;
-    static final int LOGIN_ORDER = -200;
+    static final int HANDOFF_ORDER = -200;
 
     static final String AUTHORIZE_PATH = "/oauth2/authorize";
     static final String REGISTER_PATH = "/oauth2/register";
-    static final String LOGIN_PATH = "/login";
 
     @Bean
     @Order(AUTHORIZATION_SERVER_ORDER)
@@ -79,7 +83,9 @@ class AuthorizationServerConfig {
                                                        OAuth2AuthorizationConsentService consents,
                                                        AuthorizationServerSettings settings,
                                                        OAuth2TokenGenerator<?> tokenGenerator,
-                                                       OAuthClientOwners owners, JwtKeys keys) {
+                                                       OAuthClientOwners owners, JwtKeys keys,
+                                                       @Qualifier("corsConfigurationSource")
+                                                       ObjectProvider<CorsConfigurationSource> cors) {
         McpClientRegistrationConverter registrations =
                 new McpClientRegistrationConverter(McpClients.tokenSettings(properties));
         OAuth2AuthorizationServerConfigurer server = new OAuth2AuthorizationServerConfigurer();
@@ -90,6 +96,7 @@ class AuthorizationServerConfig {
                         .authorizationConsentService(consents)
                         .authorizationServerSettings(settings)
                         .tokenGenerator(tokenGenerator)
+                        .authorizationEndpoint(authorization -> authorization.consentPage(properties.consentPage()))
                         .authorizationServerMetadataEndpoint(metadata -> metadata
                                 .authorizationServerMetadataCustomizer(AuthorizationServerConfig::advertiseSupportedOnly))
                         .clientAuthentication(clientAuthentication -> clientAuthentication
@@ -106,6 +113,7 @@ class AuthorizationServerConfig {
                                                 .andThen(OAuth2ClientRegistrationAuthenticationValidator.DEFAULT_JWK_SET_URI_VALIDATOR));
                                     }
                                 }))))
+                .cors(c -> c.configurationSource(consentFormsFromWebApp(properties, cors.getIfAvailable())))
                 // The server checks bearer tokens on some endpoints (an initial access token at
                 // registration): its own, signed with IMS's key.
                 .oauth2ResourceServer(resourceServer -> resourceServer.jwt(jwt -> jwt.decoder(ownTokens(keys, properties))))
@@ -114,29 +122,45 @@ class AuthorizationServerConfig {
                         // Open registration needs no token; the endpoint itself refuses one without it.
                         .requestMatchers(REGISTER_PATH).permitAll()
                         .anyRequest().authenticated())
-                // Not signed in at /oauth2/authorize: the sign-in page, then back here.
+                // Not signed in at /oauth2/authorize: sign in in the web app, then back here.
                 .exceptionHandling(exceptions -> exceptions.defaultAuthenticationEntryPointFor(
-                        new LoginUrlAuthenticationEntryPoint(LOGIN_PATH),
+                        new WebSignInEntryPoint(properties.continuePage()),
                         PathPatternRequestMatcher.withDefaults().matcher(AUTHORIZE_PATH)));
         return http.build();
     }
 
     /**
-     * The sign-in form on the way to consent. Its own authentication manager signs users in as
-     * plain Spring Security users ({@link #signInUsers}): the grant stores the signed-in user as
-     * JSON, and IMS's {@code User} entity is not on Spring Security's Jackson allowlist.
+     * {@code /oauth2/handoff}: signs the OAuth session in with a handoff code from the web app.
+     * Users are signed in as plain Spring Security users ({@link #signInUsers}): the grant stores
+     * the signed-in user as JSON, and IMS's {@code User} entity is not on Spring Security's Jackson
+     * allowlist.
      */
     @Bean
-    @Order(LOGIN_ORDER)
-    SecurityFilterChain authorizationLoginFilterChain(HttpSecurity http, UserService users,
-                                                      PasswordEncoder passwordEncoder) {
-        DaoAuthenticationProvider provider = new DaoAuthenticationProvider(signInUsers(users));
-        provider.setPasswordEncoder(passwordEncoder);
-        http.securityMatcher(LOGIN_PATH)
-                .authenticationManager(new ProviderManager(provider))
-                .authorizeHttpRequests(authorize -> authorize.anyRequest().permitAll())
-                .formLogin(Customizer.withDefaults());
+    @Order(HANDOFF_ORDER)
+    SecurityFilterChain oauthHandoffFilterChain(HttpSecurity http, OAuthHandoffs handoffs, UserService users,
+                                                OAuthProperties properties) {
+        http.securityMatcher(HandoffAuthenticationFilter.HANDOFF_PATH)
+                .addFilterAt(new HandoffAuthenticationFilter(handoffs, signInUsers(users), properties),
+                        UsernamePasswordAuthenticationFilter.class)
+                .authorizeHttpRequests(authorize -> authorize.anyRequest().denyAll());
         return http.build();
+    }
+
+    /**
+     * The consent page's forms post from the web app to {@code /oauth2/authorize}, and browsers
+     * send their Origin header on a cross-origin post: CORS must allow the web app there, or Spring
+     * refuses the post with 403. Every other endpoint keeps the main CORS settings
+     * ({@code jwt.security.cors}).
+     */
+    static CorsConfigurationSource consentFormsFromWebApp(OAuthProperties properties, CorsConfigurationSource defaults) {
+        CorsConfiguration webApp = new CorsConfiguration();
+        webApp.setAllowedOrigins(List.of(properties.webUrl()));
+        webApp.setAllowedMethods(List.of("GET", "POST"));
+        webApp.setAllowCredentials(true);
+        RequestMatcher authorize = PathPatternRequestMatcher.withDefaults().matcher(AUTHORIZE_PATH);
+        return request -> authorize.matches(request)
+                ? webApp
+                : defaults == null ? null : defaults.getCorsConfiguration(request);
     }
 
     private static NimbusJwtDecoder ownTokens(JwtKeys keys, OAuthProperties properties) {
@@ -148,8 +172,9 @@ class AuthorizationServerConfig {
     private static UserDetailsService signInUsers(UserService users) {
         return email -> {
             UserDetails user = users.loadUserByUsername(email);
+            // No password: the session is signed in by handoff code, never by password.
             return org.springframework.security.core.userdetails.User.withUsername(user.getUsername())
-                    .password(user.getPassword())
+                    .password("")
                     .authorities(user.getAuthorities())
                     .disabled(!user.isEnabled())
                     .accountLocked(!user.isAccountNonLocked())

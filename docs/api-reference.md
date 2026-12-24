@@ -261,6 +261,76 @@ Deletes the client with its grants and consents. Its access and refresh tokens s
 
 ---
 
+## OAuth sign-in and connected apps
+
+The web app's side of MCP connector sign-in and consent, and the apps a user has connected. See [security.md, MCP over OAuth](security.md#mcp-over-oauth).
+
+### `POST /oauth-handoffs` · `admin` `supporter`
+
+A handoff code that signs the caller in to IMS's OAuth session, in the browser IMS sent to the web app's `/oauth/continue?request=<id>`. The web app sends the browser on to `/oauth2/handoff?code=<code>`.
+
+**Request**
+```json
+{ "request": "<id from /oauth/continue>" }
+```
+
+**Response `201`**
+```json
+{ "code": "...", "expiresIn": 60 }
+```
+
+Single-use, and valid only in the browser session that was sent out with `request`. `400` for a malformed request ID; `403` for other roles, API keys and MCP tokens.
+
+---
+
+### `GET /oauth-apps/:clientId` · `admin` `supporter`
+
+What the consent page shows about a client asking for access.
+
+**Response `200`**
+```json
+{
+  "clientId": "...",
+  "name": "Claude",
+  "redirectHosts": ["claude.ai"],
+  "preRegistered": false
+}
+```
+
+A self-registered client chose its own `name`; `redirectHosts` says where the user returns. `404` for an unknown client.
+
+---
+
+### `GET /oauth-connections` · `admin` `supporter`
+
+Apps holding a live grant for the caller, most recently used first.
+
+**Response `200`**
+```json
+[
+  {
+    "clientId": "...",
+    "name": "Claude",
+    "scopes": ["mcp"],
+    "preRegistered": false,
+    "connectedAt": "2026-12-23T22:53:06Z",
+    "lastTokenAt": "2026-12-23T23:53:01Z"
+  }
+]
+```
+
+`lastTokenAt`: when the app last got an access token, at sign-in or refresh.
+
+---
+
+### `DELETE /oauth-connections/:clientId` · `admin` `supporter`
+
+Disconnects an app: deletes the caller's grants and consent for it. Its tokens stop working at once, and connecting again asks for consent. The client stays; delete a pre-registered one with `DELETE /oauth-clients/:id`.
+
+**Response `204`** No content. `404` if the caller has no connection to it.
+
+---
+
 ## MCP server
 
 An [MCP](https://modelcontextprotocol.io) server (Spring AI, SSE transport) mounted alongside the REST API, for hosted connectors (Claude, ChatGPT, Perplexity) to call the backend live from a chat instead of a human clicking through the dashboard. Authenticated like any `ai_agent` REST call: an OAuth access token from IMS's authorization server (connectors that do OAuth find it from the `401`; see [security.md, MCP over OAuth](security.md#mcp-over-oauth)), or an API key, `X-API-Key` or its `bearerToken` (see [API keys](#api-keys)).

@@ -168,6 +168,10 @@ ims:
   # endpoints under it, and access tokens are addressed to it.
   oauth:
     issuer: ${IMS_PUBLIC_URL:http://localhost:8080}
+    # The web app: users sign in and approve clients there (/oauth/continue, /oauth/consent). It
+    # must be on IMS's site (same registrable domain, or localhost locally) so the browser keeps
+    # sending IMS's OAuth session cookie.
+    web-url: ${IMS_WEB_URL:http://localhost:4200}
     access-token-ttl: PT1H
     refresh-token-ttl: P30D
     # Clients register themselves (RFC 7591), as Claude and ChatGPT do.

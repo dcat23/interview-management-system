@@ -81,6 +81,10 @@ services:
       # audience of their access tokens. Changing it signs every connected agent out.
       - key: IMS_PUBLIC_URL
         value: https://ims-api.catuns.xyz
+      # The web app, where MCP clients' users sign in and approve them. It must share IMS's site
+      # (catuns.xyz), so the browser keeps IMS's OAuth session cookie between the two.
+      - key: IMS_WEB_URL
+        value: https://ims.catuns.xyz
 
       # --- Question bank ---
       # IMS reads and writes questions through the bank (Render, deployed before IMS), relaying the
