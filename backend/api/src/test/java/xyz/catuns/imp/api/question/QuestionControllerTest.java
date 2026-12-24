@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -18,6 +19,7 @@ import xyz.catuns.imp.api.TestcontainersConfiguration;
 import xyz.catuns.imp.api.auth.dto.LoginRequest;
 import xyz.catuns.imp.api.client.entity.Client;
 import xyz.catuns.imp.api.client.repository.ClientRepository;
+import xyz.catuns.imp.api.config.CacheConfig;
 import xyz.catuns.imp.api.process.entity.InterviewProcess;
 import xyz.catuns.imp.api.process.repository.InterviewProcessRepository;
 import xyz.catuns.imp.api.question.dto.CreateQuestionRequest;
@@ -37,6 +39,7 @@ import xyz.catuns.imp.api.user.repository.UserRepository;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
@@ -58,6 +61,7 @@ class QuestionControllerTest {
     @Autowired SessionQuestionRepository sessionQuestionRepository;
     @Autowired FakeQuestionBank bank;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired CacheManager cacheManager;
 
     private static final String ADMIN_EMAIL         = "q-admin@example.com";
     private static final String ADMIN_PASSWORD      = "AdminPass123!";
@@ -542,6 +546,8 @@ class QuestionControllerTest {
             first = linked(1);
             second = linked(2);
             third = linked(3);
+            // The session is shared and these links bypass the API, so drop the list other tests cached.
+            Objects.requireNonNull(cacheManager.getCache(CacheConfig.QUESTIONS_BY_SESSION)).clear();
         }
 
         @Test
