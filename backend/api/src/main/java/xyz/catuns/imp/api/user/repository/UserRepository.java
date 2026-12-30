@@ -17,6 +17,9 @@ public interface UserRepository extends JpaRepository<User, UUID>, JpaSpecificat
 
     Optional<User> findByEmail(String email);
 
+    /** The candidate linked to an EduPulse account. */
+    Optional<User> findByIdpIssuerAndIdpSubject(String idpIssuer, String idpSubject);
+
     boolean existsByEmail(String email);
 
     /** Users holding the role, among others. */

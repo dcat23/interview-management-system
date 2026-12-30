@@ -59,6 +59,13 @@ public class User implements UserDetails {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
+    /** A candidate's EduPulse account, linked by staff. Never used to sign in to IMS. */
+    @Column(name = "idp_issuer")
+    private String idpIssuer;
+
+    @Column(name = "idp_subject")
+    private String idpSubject;
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return roles.stream().sorted().map(r -> new SimpleGrantedAuthority(r.authority())).toList();

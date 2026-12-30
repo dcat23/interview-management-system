@@ -58,6 +58,7 @@ CREATE INDEX idx_users_active   ON users(is_active);
 
 **Notes:**
 - `password_hash` stores BCrypt hash only. Plain text never persisted.
+- `idp_issuer` and `idp_subject` (V8, both or neither, unique together) hold a candidate's EduPulse account, linked by staff. They never sign anyone in to IMS.
 - `is_active = false` disables login without deleting the record. All historical session/feedback references remain intact.
 
 ---

@@ -13,6 +13,8 @@ import java.util.UUID;
 @Repository
 public interface InterviewProcessRepository extends JpaRepository<InterviewProcess, UUID>, JpaSpecificationExecutor<InterviewProcess> {
 
+    List<InterviewProcess> findByCandidateId(UUID candidateId);
+
     Optional<InterviewProcess> findByCandidateIdAndClientIdAndJobId(UUID candidateId, UUID clientId, String jobId);
 
     Optional<InterviewProcess> findByCandidateIdAndClientIdAndTechnologyIgnoreCase(UUID candidateId, UUID clientId, String technology);
