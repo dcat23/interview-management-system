@@ -516,6 +516,30 @@ Returns `404` if the id does not exist or does not belong to a user with the `CA
 
 ---
 
+### `GET`, `PUT`, `DELETE /candidates/:id/edupulse-account` · `admin` `marketer`
+
+The candidate's EduPulse account. The candidate finds their account ID in EduPulse and gives it to their marketer.
+
+```json
+{ "accountId": "github|12345" }
+```
+
+`PUT` links it, replacing an earlier link; `GET` returns it, `null` when there is none; `DELETE` unlinks it (`204`). `400` for a malformed ID or when EduPulse sign-in is not set up, `404` for an unknown candidate, `409` when another candidate has the account.
+
+---
+
+### `GET /edupulse/prep` · EduPulse candidate token only
+
+What the linked candidate should prepare: the prep (see `GET /sessions/:id/prep`) of each of their `SCHEDULED` and `RESCHEDULED` sessions, the soonest first, each question once.
+
+```json
+{ "questionIds": ["uuid", "uuid"] }
+```
+
+Nothing else is returned, on purpose: EduPulse must not receive client information. `404` when the account is not linked to an active candidate. See [security.md](security.md#edupulse-prep).
+
+---
+
 ## End clients
 
 ### `GET /clients` · `admin` `marketer` `supporter` `ai_agent`

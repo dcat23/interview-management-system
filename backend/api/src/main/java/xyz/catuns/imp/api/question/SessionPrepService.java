@@ -5,8 +5,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
-import xyz.catuns.imp.api.process.entity.InterviewProcess;
-import xyz.catuns.imp.api.process.repository.InterviewProcessRepository;
 import xyz.catuns.imp.api.question.dto.SessionPrepResponse;
 import xyz.catuns.imp.api.question.dto.SessionQuestionResponse;
 import xyz.catuns.imp.api.session.entity.InterviewSession;
@@ -18,7 +16,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -43,7 +40,7 @@ public class SessionPrepService {
 
     private final SessionQuestionService sessionQuestionService;
     private final InterviewSessionRepository sessionRepository;
-    private final InterviewProcessRepository processRepository;
+    private final PrepSessions prepSessions;
 
     /** The session's questions in display order; without notes for a candidate. */
     @PreAuthorize(VIEWER)
@@ -67,15 +64,8 @@ public class SessionPrepService {
     public SessionPrepResponse prep(UUID sessionId, Authentication authentication) {
         InterviewSession session = sessionRepository.findById(sessionId)
                 .orElseThrow(() -> new NotFoundException("Session not found"));
-        UUID clientId = processRepository.findById(session.getProcessId())
-                .map(InterviewProcess::getClientId)
-                .orElseThrow(() -> new NotFoundException("Process not found"));
-        String round = normalizeRound(session.getRound());
-        List<InterviewSession> sessions = sessionRepository.findByClientId(clientId).stream()
-                .filter(s -> round.equals(normalizeRound(s.getRound())))
-                .sorted(Comparator.comparing(InterviewSession::getScheduledAt, Comparator.nullsLast(Comparator.naturalOrder()))
-                        .thenComparing(InterviewSession::getId))
-                .toList();
+        UUID clientId = prepSessions.clientId(session);
+        List<InterviewSession> sessions = prepSessions.sameClientAndRound(session);
 
         record Asked(SessionQuestionResponse question, int sessionRank) {
         }
@@ -104,11 +94,6 @@ public class SessionPrepService {
                         e.first.displayOrder(), e.timesAsked, notes ? List.copyOf(e.notes) : null))
                 .toList();
         return new SessionPrepResponse(sessionId, clientId, session.getRound(), sessions.size(), questions);
-    }
-
-    /** "2nd  Round " and "2nd round" are the same round. */
-    static String normalizeRound(String round) {
-        return round == null ? "" : round.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
     }
 
     private static boolean seesNotes(Authentication authentication) {

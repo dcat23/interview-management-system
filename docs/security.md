@@ -164,6 +164,15 @@ Role checks at the method level are not sufficient alone. Queries must also scop
 
 This is implemented via Spring Data JPA Specifications passed in from the service layer based on the current user's role. Never rely solely on the frontend to hide data — all scoping is enforced on the backend.
 
+### EduPulse prep
+
+EduPulse candidates sign in there with Auth0, not with IMS. `GET /edupulse/prep` is the one IMS endpoint that accepts their EduPulse token, relayed by EduPulse's quiz-service.
+
+- **Separate chain.** `/edupulse/**` has its own security filter chain and decoder (`EduPulseSecurityConfig`). Auth0 is not in `jwt.trust.issuers`, so its tokens get `401` everywhere else, and IMS tokens get `401` here.
+- **Token.** Issuer `EDUPULSE_AUTH0_ISSUER`, audience `EDUPULSE_AUTH0_AUDIENCE`, permission `quiz:take`. Without an issuer the endpoint is closed.
+- **Who it is.** The issuer and subject on the candidate's user row, linked by an admin or marketer from the account ID the candidate gives them. Never matched by email or name.
+- **What it returns.** Question IDs in order. No client, round, session, note or text.
+
 ---
 
 ## Transport security

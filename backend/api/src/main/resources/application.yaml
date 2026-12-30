@@ -176,6 +176,13 @@ ims:
     refresh-token-ttl: P30D
     # Clients register themselves (RFC 7591), as Claude and ChatGPT do.
     open-registration: ${OAUTH_OPEN_REGISTRATION:true}
+  # EduPulse candidates read their own prep question IDs on GET /edupulse/prep with their EduPulse
+  # (Auth0) token (docs/security.md "EduPulse prep"). Without an issuer the endpoint is closed.
+  edupulse:
+    # Ends with a slash: https://TENANT.us.auth0.com/
+    issuer: ${EDUPULSE_AUTH0_ISSUER:}
+    audience: ${EDUPULSE_AUTH0_AUDIENCE:}
+    jwk-set-uri: ${EDUPULSE_AUTH0_JWKS_URI:}
   api-keys:
     # API-key bearer tokens issued before the upgrade were signed with JWT_SECRET. Accepted while
     # this is set; drop it once those keys have expired or been replaced.

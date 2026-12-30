@@ -86,6 +86,9 @@ services:
       - key: IMS_WEB_URL
         value: https://ims.catuns.xyz
 
+      # EDUPULSE_AUTH0_ISSUER and EDUPULSE_AUTH0_AUDIENCE: add them to let EduPulse candidates read their
+      # prep (docs/security.md "EduPulse prep"). Until then the endpoint is closed.
+
       # --- Question bank ---
       # IMS reads and writes questions through the bank (Render, deployed before IMS), relaying the
       # user's token; the bank trusts it through IMS's JWKS.
